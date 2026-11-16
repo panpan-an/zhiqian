@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "求职企业尽调助手 (MVP)",
+  "version": "1.0",
+  "description": "求职者的随身企业体检雷达",
+  "permissions": [
+    "activeTab"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.zhipin.com/*",
+        "https://*.liepin.com/*"
+      ],
+      "js": ["content.js"],
+      "css": ["sidebar.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

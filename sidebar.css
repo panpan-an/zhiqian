@@ -1,0 +1,50 @@
+#job-helper-pill {
+  position: fixed;
+  right: 0;
+  top: 200px;
+  background: #2563eb;
+  color: white;
+  padding: 8px 12px;
+  border-radius: 6px 0 0 6px;
+  cursor: pointer;
+  z-index: 999999;
+  font-size: 14px;
+  font-weight: bold;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+#job-helper-panel {
+  position: fixed;
+  right: 0;
+  top: 0;
+  width: 350px;
+  height: 100vh;
+  background: #ffffff;
+  box-shadow: -4px 0 15px rgba(0,0,0,0.1);
+  z-index: 1000000;
+  display: flex;
+  flex-direction: column;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  transition: transform 0.3s ease;
+}
+#job-helper-panel.hidden {
+  transform: translateX(100%);
+}
+.jh-header {
+  padding: 16px;
+  border-bottom: 1px solid #e5e7eb;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.jh-header h3 { margin: 0; font-size: 16px; color: #111; }
+#jh-close { background: none; border: none; font-size: 20px; cursor: pointer; color: #666; }
+#jh-content { padding: 16px; overflow-y: auto; flex: 1; }
+.jh-company-name { font-size: 15px; font-weight: bold; margin-bottom: 8px; color: #333; }
+.jh-badge { padding: 6px 10px; border-radius: 4px; font-size: 13px; font-weight: 500; margin-bottom: 12px; display: inline-block; }
+.jh-badge.red { background: #fee2e2; color: #991b1b; }
+.jh-badge.green { background: #d1fae5; color: #065f46; }
+.jh-summary { font-size: 13px; color: #4b5563; margin-bottom: 16px; line-height: 1.4; }
+.jh-card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+.jh-card strong { font-size: 13px; color: #1f2937; display: block; margin-bottom: 4px; }
+.jh-card p { font-size: 12px; color: #6b7280; margin: 4px 0; }
+.jh-source { font-size: 11px; color: #9ca3af; font-style: italic; display: block; margin-top: 6px; }
