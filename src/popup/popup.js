@@ -5,13 +5,15 @@ const companyStatus = document.getElementById("jh-company-status");
 const uploadResumeBtn = document.getElementById("jh-upload-resume");
 const resumeInput = document.getElementById("jh-resume-input");
 const resumeStatus = document.getElementById("jh-resume-status");
+const resumeSummary = document.getElementById("jh-resume-summary");
 const generateBtn = document.getElementById("jh-generate");
 const greetStatus = document.getElementById("jh-greet-status");
 const copyBtn = document.getElementById("jh-copy");
 const resultText = document.getElementById("jh-result-text");
 const closePanelBtn = document.getElementById("jh-close-panel");
 
-let selectedResumeFile = null;
+let hasStoredResume = false;
+let resumeLoading = true;
 
 if (window.self !== window.top) {
   document.body.classList.add("jh-embedded");
@@ -20,6 +22,8 @@ if (window.self !== window.top) {
     window.parent.postMessage({ type: "JH_CLOSE_PANEL" }, "*");
   });
 }
+
+uploadResumeBtn.disabled = true;
 
 function setStatus(element, message, type = "") {
   element.textContent = message;
@@ -33,9 +37,89 @@ function isSupportedResume(fileName) {
 }
 
 function resetResumeSelection(message, type) {
-  selectedResumeFile = null;
   resumeInput.value = "";
-  setStatus(resumeStatus, message, type);
+  setStatus(resumeStatus, hasStoredResume ? `${message}；原简历仍保留` : message, type);
+}
+
+function getResumeErrorMessage(error) {
+  const code = error && error.code;
+  return (code && JH.ERROR_MESSAGES[code]) || (error && error.message) || "简历处理失败，请重试";
+}
+
+function renderResumeSummary(profile) {
+  const structured = profile && profile.structured;
+  if (!structured) {
+    resumeSummary.replaceChildren();
+    resumeSummary.hidden = true;
+    return;
+  }
+
+  const counts = structured.counts || {
+    education: (structured.education || []).length,
+    work: (structured.work || []).length,
+    projects: (structured.projects || []).length,
+    skills: (structured.skills || []).length
+  };
+
+  const entries = [
+    ["教育", counts.education],
+    ["工作", counts.work],
+    ["项目", counts.projects],
+    ["技能", counts.skills]
+  ].filter(([, count]) => count > 0);
+
+  if (entries.length === 0) {
+    resumeSummary.replaceChildren();
+    resumeSummary.hidden = true;
+    return;
+  }
+
+  const chips = entries.map(([label, count]) => {
+    const chip = document.createElement("span");
+    chip.className = "jh-resume-chip";
+    chip.textContent = `${label} ${count}`;
+    return chip;
+  });
+
+  resumeSummary.replaceChildren(...chips);
+  resumeSummary.hidden = false;
+}
+
+function updateResumeStatus(profile) {
+  if (!profile) {
+    hasStoredResume = false;
+    setStatus(resumeStatus, "未上传简历");
+    resumeStatus.removeAttribute("title");
+    resumeSummary.replaceChildren();
+    resumeSummary.hidden = true;
+    uploadResumeBtn.textContent = "上传简历";
+    return;
+  }
+
+  hasStoredResume = true;
+  const uploadedAt = new Date(profile.uploadedAt);
+  const dateText = Number.isNaN(uploadedAt.getTime())
+    ? ""
+    : ` · ${uploadedAt.toLocaleDateString("zh-CN")}`;
+  setStatus(resumeStatus, `已保存：${profile.fileName}${dateText}`, "success");
+  resumeStatus.title = profile.fileName;
+  uploadResumeBtn.textContent = "重新上传";
+}
+
+async function loadStoredResume() {
+  try {
+    const profile = await JH.storage.getResumeProfile();
+    updateResumeStatus(profile);
+    renderResumeSummary(profile);
+  } catch (error) {
+    hasStoredResume = false;
+    setStatus(resumeStatus, getResumeErrorMessage(error), "error");
+    resumeSummary.replaceChildren();
+    resumeSummary.hidden = true;
+  } finally {
+    resumeLoading = false;
+    uploadResumeBtn.disabled = false;
+  }
 }
 
 function isMissingReceiverError(error) {
@@ -117,22 +201,53 @@ uploadResumeBtn.addEventListener("click", () => {
   resumeInput.click();
 });
 
-resumeInput.addEventListener("change", () => {
+resumeInput.addEventListener("change", async () => {
   const file = resumeInput.files && resumeInput.files[0];
   if (!file) return;
 
-  if (!isSupportedResume(file.name)) {
-    resetResumeSelection("仅支持 PDF、DOCX 格式", "error");
+  if (!JH.resumeParser || !JH.storage) {
+    resetResumeSelection("简历解析组件加载失败，请重新打开插件", "error");
     return;
   }
 
-  selectedResumeFile = file;
-  setStatus(resumeStatus, `已选择：${file.name}（解析功能将在第三阶段接入）`, "success");
+  if (!isSupportedResume(file.name)) {
+    resetResumeSelection(JH.ERROR_MESSAGES[JH.ERROR_CODES.UNSUPPORTED_FILE], "error");
+    return;
+  }
+
+  if (file.size > JH.resumeParser.MAX_FILE_SIZE) {
+    resetResumeSelection(JH.ERROR_MESSAGES[JH.ERROR_CODES.RESUME_FILE_TOO_LARGE], "error");
+    return;
+  }
+
+  const hadResume = hasStoredResume;
+  uploadResumeBtn.disabled = true;
+  uploadResumeBtn.textContent = "解析中...";
+  setStatus(resumeStatus, "正在解析简历...");
+
+  try {
+    const profile = await JH.resumeParser.parseResumeFile(file);
+    await JH.storage.saveResumeProfile(profile);
+    updateResumeStatus(profile);
+    renderResumeSummary(profile);
+  } catch (error) {
+    const message = getResumeErrorMessage(error);
+    setStatus(resumeStatus, hadResume ? `${message}；原简历仍保留` : message, "error");
+  } finally {
+    uploadResumeBtn.disabled = false;
+    uploadResumeBtn.textContent = hasStoredResume ? "重新上传" : "上传简历";
+    resumeInput.value = "";
+  }
 });
 
 generateBtn.addEventListener("click", () => {
-  if (!selectedResumeFile) {
-    setStatus(greetStatus, "请先上传简历", "error");
+  if (resumeLoading) {
+    setStatus(greetStatus, "正在读取本地简历，请稍候...");
+    return;
+  }
+
+  if (!hasStoredResume) {
+    setStatus(greetStatus, JH.ERROR_MESSAGES[JH.ERROR_CODES.RESUME_MISSING], "error");
     return;
   }
 
@@ -155,3 +270,5 @@ copyBtn.addEventListener("click", async () => {
     }, 1500);
   }
 });
+
+loadStoredResume();

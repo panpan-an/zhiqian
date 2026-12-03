@@ -145,6 +145,29 @@ body.jh-embedded {
   white-space: nowrap;
 }
 
+.jh-resume-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 10px;
+}
+
+.jh-resume-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.jh-hint {
+  margin: -2px 0 12px;
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .jh-btn {
   display: inline-flex;
   align-items: center;

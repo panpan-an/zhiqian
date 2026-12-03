@@ -43,6 +43,8 @@
         accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         hidden
       >
+      <div id="jh-resume-summary" class="jh-resume-summary" hidden></div>
+      <p class="jh-hint">支持 PDF、DOCX，最大 10MB；扫描版 PDF 无法解析。</p>
 
       <button id="jh-generate" class="jh-btn jh-btn-primary jh-btn-block" type="button">生成打招呼语</button>
 
@@ -61,6 +63,10 @@
   <footer class="jh-footer">简历仅保存在本地；生成时仅发送岗位信息与个人经历。</footer>
 
   <script src="../config/messages.js"></script>
+  <script src="../vendor/pdfjs/pdf.min.js"></script>
+  <script src="../vendor/mammoth/mammoth.browser.min.js"></script>
+  <script src="../services/storage.js"></script>
+  <script src="../core/resume-parser.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

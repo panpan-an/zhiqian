@@ -4,7 +4,8 @@
   "version": "1.0",
   "description": "求职助手：企业查询与 HR 打招呼语生成",
   "permissions": [
-    "activeTab"
+    "activeTab",
+    "storage"
   ],
   "action": {
     "default_popup": "src/popup/popup.html",
