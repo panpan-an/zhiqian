@@ -1,20 +1,49 @@
 {
   "manifest_version": 3,
-  "name": "求职企业尽调助手 (MVP)",
+  "name": "职前",
   "version": "1.0",
-  "description": "求职者的随身企业体检雷达",
+  "description": "求职助手：企业查询与 HR 打招呼语生成",
   "permissions": [
     "activeTab"
   ],
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "职前"
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.js"
+  },
   "content_scripts": [
     {
       "matches": [
         "https://*.zhipin.com/*",
         "https://*.liepin.com/*"
       ],
-      "js": ["content.js"],
-      "css": ["sidebar.css"],
+      "js": [
+        "src/config/messages.js",
+        "src/config/sites.js",
+        "src/core/company-extractor.js",
+        "src/content/content.js",
+        "src/content/floating-panel.js"
+      ],
+      "css": [
+        "src/content/floating-panel.css"
+      ],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/popup/popup.html",
+        "src/popup/popup.css",
+        "src/popup/popup.js",
+        "src/config/messages.js"
+      ],
+      "matches": [
+        "https://*.zhipin.com/*",
+        "https://*.liepin.com/*"
+      ]
     }
   ]
 }

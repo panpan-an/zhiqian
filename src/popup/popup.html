@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>职前</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="jh-header">
+    <span class="jh-logo" aria-hidden="true">职</span>
+    <div class="jh-brand">
+      <h1>职前</h1>
+      <p>企业查询与打招呼语生成</p>
+    </div>
+    <button id="jh-close-panel" class="jh-close" type="button" aria-label="关闭面板" hidden>×</button>
+  </header>
+
+  <main class="jh-main">
+    <section class="jh-card" aria-labelledby="jh-company-title">
+      <div class="jh-card-head">
+        <h2 id="jh-company-title">企业查询</h2>
+        <span class="jh-tag">企查查</span>
+      </div>
+      <p class="jh-desc">读取当前岗位页面的公司名称，跳转企查查查看企业信息。</p>
+      <button id="jh-query-company" class="jh-btn jh-btn-primary" type="button">查企业</button>
+      <p id="jh-company-status" class="jh-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="jh-card" aria-labelledby="jh-greet-title">
+      <div class="jh-card-head">
+        <h2 id="jh-greet-title">打招呼语生成</h2>
+      </div>
+      <p class="jh-desc">结合当前岗位 JD 与你上传的简历，生成针对性的 HR 打招呼语。</p>
+
+      <div class="jh-resume-row">
+        <button id="jh-upload-resume" class="jh-btn jh-btn-secondary" type="button">上传简历</button>
+        <span id="jh-resume-status" class="jh-status">未上传简历</span>
+      </div>
+      <input
+        id="jh-resume-input"
+        type="file"
+        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        hidden
+      >
+
+      <button id="jh-generate" class="jh-btn jh-btn-primary jh-btn-block" type="button">生成打招呼语</button>
+
+      <div class="jh-result">
+        <div class="jh-result-head">
+          <span>生成结果</span>
+          <button id="jh-copy" class="jh-btn jh-btn-ghost" type="button" disabled>复制</button>
+        </div>
+        <div id="jh-result-text" class="jh-result-text is-placeholder">生成结果将显示在这里</div>
+      </div>
+
+      <p id="jh-greet-status" class="jh-status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <footer class="jh-footer">简历仅保存在本地；生成时仅发送岗位信息与个人经历。</footer>
+
+  <script src="../config/messages.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
