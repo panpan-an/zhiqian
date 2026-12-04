@@ -34,6 +34,10 @@
         return;
       }
 
+      const MIN_JD_LENGTH = 10;
+      const MAX_ATTEMPTS = 8;
+      const RETRY_DELAY = 300;
+
       let responded = false;
       let attempts = 0;
       const respond = (result) => {
@@ -53,14 +57,14 @@
           jd = "";
         }
 
-        if (jobTitle && jd) {
+        if (jobTitle && jd && jd.length >= MIN_JD_LENGTH) {
           respond(JH.ok({ jobTitle, jd, url: location.href }));
           return;
         }
 
         attempts += 1;
-        if (attempts < 3) {
-          setTimeout(finish, 400);
+        if (attempts < MAX_ATTEMPTS) {
+          setTimeout(finish, RETRY_DELAY);
           return;
         }
 

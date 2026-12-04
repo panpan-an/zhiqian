@@ -1,9 +1,12 @@
 (() => {
   const REQUEST_TIMEOUT = 30000;
+  const MAX_TOKENS = 800;
+  const TRUNCATION_RETRY_MAX_TOKENS = 1200;
   const MAX_JD_LENGTH = 6000;
   const MAX_DETAIL_LENGTH = 600;
   const MAX_ENTRIES = 8;
   const MAX_EXPERIENCE_LENGTH = 6000;
+  const RETRY_DELAY = 400;
 
   const SYSTEM_PROMPT = [
     "你是一名帮助求职者给招聘方 HR 写打招呼语的助手。必须遵守：",
@@ -11,15 +14,21 @@
     "2. 必须结合岗位要求，选择 1-2 段最相关的真实经历作为切入点；",
     "3. 若没有直接匹配的经历，只能如实弱化表达，不得虚构；",
     "4. 输出一段中文，120-200 字，自然、礼貌、简洁，像即时沟通的开场白；",
-    "5. 不要标题、不要署名、不要列表、不要 Markdown、不要模板套话。"
+    "5. 不要标题、不要署名、不要列表、不要 Markdown、不要模板套话；",
+    "6. 全文必须控制在 200 字以内并完整收尾，不要写到一半中断。"
   ].join("\n");
 
-  function createError(code, message) {
+  function createError(code, message, extra) {
     const error = new Error(
       message || (JH.ERROR_MESSAGES && JH.ERROR_MESSAGES[code]) || "生成失败，请稍后重试"
     );
     error.code = code;
+    if (extra) Object.assign(error, extra);
     return error;
+  }
+
+  function delay(milliseconds) {
+    return new Promise((resolve) => setTimeout(resolve, milliseconds));
   }
 
   function normalizeBaseUrl(value) {
@@ -152,14 +161,14 @@
       .trim();
   }
 
-  async function requestChat(config, messages, options) {
-    const settings = options || {};
+  async function doRequestChat(config, messages, settings) {
     const endpoint = buildEndpoint(config.baseUrl);
 
     if (!endpoint || !config.apiKey || !config.model) {
       throw createError(JH.ERROR_CODES.LLM_NOT_CONFIGURED);
     }
 
+    const maxTokens = Number(settings.maxTokens) > 0 ? Number(settings.maxTokens) : MAX_TOKENS;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), settings.timeout || REQUEST_TIMEOUT);
     let response;
@@ -175,27 +184,37 @@
           model: config.model,
           messages,
           temperature: typeof settings.temperature === "number" ? settings.temperature : 0.6,
-          max_tokens: settings.maxTokens || 400,
+          max_tokens: maxTokens,
           stream: false
         }),
         signal: controller.signal
       });
     } catch (error) {
       if (error && error.name === "AbortError") {
-        throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "生成超时，请检查网络后重试");
+        throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "生成超时，请检查网络后重试", {
+          retryable: false
+        });
       }
-      throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "无法连接模型服务，请检查网络与接口地址");
+      throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "无法连接模型服务，请检查网络与接口地址", {
+        retryable: true
+      });
     } finally {
       clearTimeout(timer);
     }
 
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) {
-        throw createError(JH.ERROR_CODES.LLM_AUTH_FAILED);
+        throw createError(JH.ERROR_CODES.LLM_AUTH_FAILED, undefined, { retryable: false });
+      }
+      if (response.status === 429) {
+        throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "请求过于频繁，请稍后重试", {
+          retryable: false
+        });
       }
       throw createError(
         JH.ERROR_CODES.LLM_REQUEST_FAILED,
-        `生成失败（HTTP ${response.status}），请稍后重试`
+        `生成失败（HTTP ${response.status}），请稍后重试`,
+        { retryable: response.status >= 500 }
       );
     }
 
@@ -203,15 +222,52 @@
     try {
       data = await response.json();
     } catch (error) {
-      throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "模型返回内容无法解析，请重试");
+      throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "模型返回内容无法解析，请重试", {
+        retryable: true
+      });
     }
 
     const content = extractContent(data);
     if (!content) {
-      throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "模型返回内容为空，请重试");
+      throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "模型返回内容为空，请重试", {
+        retryable: true
+      });
+    }
+
+    const finishReason =
+      data && data.choices && data.choices[0] ? data.choices[0].finish_reason : "";
+    if (finishReason === "length") {
+      if (!settings.truncationRetried && maxTokens < TRUNCATION_RETRY_MAX_TOKENS) {
+        return doRequestChat(config, messages, {
+          ...settings,
+          maxTokens: TRUNCATION_RETRY_MAX_TOKENS,
+          truncationRetried: true
+        });
+      }
+      throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "生成内容不完整，请重试", {
+        retryable: false
+      });
     }
 
     return content;
+  }
+
+  async function requestChat(config, messages, options) {
+    const settings = options || {};
+    const maxAttempts = 2;
+    let lastError;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        return await doRequestChat(config, messages, settings);
+      } catch (error) {
+        lastError = error;
+        if (!error || error.retryable !== true || attempt >= maxAttempts) throw error;
+        await delay(RETRY_DELAY);
+      }
+    }
+
+    throw lastError;
   }
 
   async function generateGreeting(input) {
@@ -246,7 +302,7 @@
       }
     ];
 
-    return requestChat(config, messages, { temperature: 0.6, maxTokens: 400 });
+    return requestChat(config, messages, { temperature: 0.6, maxTokens: MAX_TOKENS });
   }
 
   globalThis.JH = globalThis.JH || {};

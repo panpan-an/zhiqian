@@ -204,6 +204,8 @@ function renderGreeting(greeting) {
 }
 
 async function queryActiveCompany() {
+  if (queryCompanyBtn.disabled) return;
+
   queryCompanyBtn.disabled = true;
   queryCompanyBtn.textContent = "查询中...";
   setStatus(companyStatus, "正在读取公司名称...");
@@ -273,6 +275,7 @@ async function queryActiveCompany() {
 queryCompanyBtn.addEventListener("click", queryActiveCompany);
 
 uploadResumeBtn.addEventListener("click", () => {
+  if (uploadResumeBtn.disabled) return;
   resumeInput.click();
 });
 

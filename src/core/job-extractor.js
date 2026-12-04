@@ -15,7 +15,7 @@
       const texts = [];
 
       for (const element of doc.querySelectorAll(selector)) {
-        const text = normalize(element.innerText || element.textContent);
+        const text = normalize(element.textContent || element.innerText);
         if (text.length < minLength || seen.has(text)) continue;
         seen.add(text);
         texts.push(text);

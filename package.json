@@ -1,0 +1,16 @@
+{
+  "name": "zhiqian-extension",
+  "version": "1.0.0",
+  "private": true,
+  "description": "职前 Chrome 扩展：企业查询与 HR 打招呼语生成",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test --test-reporter=spec",
+    "build:config": "node scripts/build-local-config.js"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  }
+}

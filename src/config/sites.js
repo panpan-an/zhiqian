@@ -108,6 +108,7 @@
           "h1"
         ],
         jd: [
+          ".job-intro-container [data-selector='job-intro-content']",
           ".job-intro-container .job-description",
           ".job-intro-container .paragraph",
           ".job-description",
