@@ -38,6 +38,31 @@
         excludeContextSelectors: [],
         jobContainers: [".job-name", ".job-title", ".job-status", ".salary", ".job-banner .job-name"],
         excludeWords: /(职位|岗位|薪资|招聘者|BOSS直聘)/i
+      },
+      job: {
+        jobTitle: [
+          ".job-banner .info-primary .name h1",
+          ".job-banner .name h1",
+          ".job-banner .name",
+          ".job-primary .name",
+          ".job-name",
+          "h1"
+        ],
+        jd: [
+          ".job-detail .section-content",
+          ".job-detail .job-sec-text",
+          ".job-sec-text",
+          ".job-detail-section .job-detail",
+          ".job-detail",
+          ".job-sec .text"
+        ],
+        jdExpand: [
+          ".job-detail .show-more",
+          ".job-detail .btn-more",
+          ".job-detail .look-more",
+          ".job-detail [class*='more']",
+          ".job-detail [class*='expand']"
+        ]
       }
     },
     {
@@ -71,6 +96,31 @@
         ],
         jobContainers: [".job-title", ".job-title-box", ".salary", ".job-salary"],
         excludeWords: /(职位|岗位|薪资)/i
+      },
+      job: {
+        jobTitle: [
+          ".name-box .name",
+          ".job-title-box .name",
+          ".job-title-box .job-title",
+          ".title-info h1",
+          "h1.name",
+          ".job-title",
+          "h1"
+        ],
+        jd: [
+          ".job-intro-container .job-description",
+          ".job-intro-container .paragraph",
+          ".job-description",
+          ".job-intro-container .text",
+          ".detail-box .job-description",
+          ".job-detail-box"
+        ],
+        jdExpand: [
+          ".job-intro-container .show-more",
+          ".job-intro-container .toggle-more",
+          ".job-intro-container [class*='more']",
+          ".job-intro-container [class*='expand']"
+        ]
       }
     }
   ];

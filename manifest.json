@@ -7,6 +7,11 @@
     "activeTab",
     "storage"
   ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
   "action": {
     "default_popup": "src/popup/popup.html",
     "default_title": "职前"
@@ -24,6 +29,7 @@
         "src/config/messages.js",
         "src/config/sites.js",
         "src/core/company-extractor.js",
+        "src/core/job-extractor.js",
         "src/content/content.js",
         "src/content/floating-panel.js"
       ],

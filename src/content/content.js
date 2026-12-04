@@ -29,7 +29,56 @@
     }
 
     if (message.type === JH.MESSAGES.GET_JOB_CONTEXT) {
-      sendResponse(JH.fail(JH.ERROR_CODES.UNSUPPORTED_PAGE, "岗位信息读取将在第四阶段接入"));
+      if (!site || !JH.sites.isDetailPage(site, location)) {
+        sendResponse(JH.fail(JH.ERROR_CODES.UNSUPPORTED_PAGE));
+        return;
+      }
+
+      let responded = false;
+      let attempts = 0;
+      const respond = (result) => {
+        if (responded) return;
+        responded = true;
+        sendResponse(result);
+      };
+
+      const finish = () => {
+        let jobTitle = "";
+        let jd = "";
+
+        try {
+          jobTitle = JH.extractors.extractJobTitle(document, site);
+          jd = jobTitle ? JH.extractors.extractJobDescription(document, site) : "";
+        } catch (error) {
+          jd = "";
+        }
+
+        if (jobTitle && jd) {
+          respond(JH.ok({ jobTitle, jd, url: location.href }));
+          return;
+        }
+
+        attempts += 1;
+        if (attempts < 3) {
+          setTimeout(finish, 400);
+          return;
+        }
+
+        respond(
+          JH.fail(jobTitle ? JH.ERROR_CODES.JD_NOT_FOUND : JH.ERROR_CODES.JOB_TITLE_NOT_FOUND)
+        );
+      };
+
+      const expanded =
+        typeof JH.extractors.expandJd === "function"
+          ? JH.extractors.expandJd(document, site)
+          : false;
+      if (expanded) {
+        setTimeout(finish, 400);
+      } else {
+        finish();
+      }
+      return true;
     }
   });
 })();

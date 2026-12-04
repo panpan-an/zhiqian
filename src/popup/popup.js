@@ -13,7 +13,11 @@ const resultText = document.getElementById("jh-result-text");
 const closePanelBtn = document.getElementById("jh-close-panel");
 
 let hasStoredResume = false;
+let storedProfile = null;
+let hasGreeting = false;
 let resumeLoading = true;
+let llmStatus = null;
+let llmPermissionGranted = false;
 
 if (window.self !== window.top) {
   document.body.classList.add("jh-embedded");
@@ -86,6 +90,8 @@ function renderResumeSummary(profile) {
 }
 
 function updateResumeStatus(profile) {
+  storedProfile = profile || null;
+
   if (!profile) {
     hasStoredResume = false;
     setStatus(resumeStatus, "未上传简历");
@@ -113,6 +119,7 @@ async function loadStoredResume() {
     renderResumeSummary(profile);
   } catch (error) {
     hasStoredResume = false;
+    storedProfile = null;
     setStatus(resumeStatus, getResumeErrorMessage(error), "error");
     resumeSummary.replaceChildren();
     resumeSummary.hidden = true;
@@ -126,6 +133,74 @@ function isMissingReceiverError(error) {
   return /Receiving end does not exist|Could not establish connection/i.test(
     (error && error.message) || ""
   );
+}
+
+function createUiError(code, message) {
+  const error = new Error(message || JH.ERROR_MESSAGES[code] || "操作失败，请稍后重试");
+  error.code = code;
+  return error;
+}
+
+async function readJobContext() {
+  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  const activeTab = tabs[0];
+
+  if (!activeTab || !activeTab.id) {
+    throw createUiError(JH.ERROR_CODES.UNSUPPORTED_PAGE);
+  }
+
+  let response;
+  try {
+    response = await chrome.tabs.sendMessage(activeTab.id, {
+      type: JH.MESSAGES.GET_JOB_CONTEXT
+    });
+  } catch (error) {
+    throw createUiError(
+      JH.ERROR_CODES.UNSUPPORTED_PAGE,
+      isMissingReceiverError(error)
+        ? JH.ERROR_MESSAGES[JH.ERROR_CODES.UNSUPPORTED_PAGE]
+        : "读取岗位信息失败，请刷新页面后重试"
+    );
+  }
+
+  if (!response || !response.ok) {
+    const responseError = response && response.error;
+    throw createUiError(
+      (responseError && responseError.code) || JH.ERROR_CODES.JD_NOT_FOUND,
+      responseError && responseError.message
+    );
+  }
+
+  return response.data;
+}
+
+async function refreshLlmState() {
+  try {
+    const status = await chrome.runtime.sendMessage({ type: JH.MESSAGES.GET_LLM_STATUS });
+    llmStatus = status && status.ok ? status.data : null;
+  } catch (error) {
+    llmStatus = null;
+  }
+
+  if (!llmStatus || !llmStatus.configured || !llmStatus.origin) {
+    llmPermissionGranted = false;
+    return;
+  }
+
+  try {
+    llmPermissionGranted = await chrome.permissions.contains({
+      origins: [`${llmStatus.origin}/*`]
+    });
+  } catch (error) {
+    llmPermissionGranted = false;
+  }
+}
+
+function renderGreeting(greeting) {
+  resultText.textContent = greeting;
+  resultText.classList.remove("is-placeholder");
+  copyBtn.disabled = false;
+  hasGreeting = true;
 }
 
 async function queryActiveCompany() {
@@ -240,18 +315,82 @@ resumeInput.addEventListener("change", async () => {
   }
 });
 
-generateBtn.addEventListener("click", () => {
+generateBtn.addEventListener("click", async () => {
+  if (generateBtn.disabled) return;
+
   if (resumeLoading) {
     setStatus(greetStatus, "正在读取本地简历，请稍候...");
     return;
   }
 
-  if (!hasStoredResume) {
+  if (!hasStoredResume || !storedProfile || !storedProfile.structured) {
     setStatus(greetStatus, JH.ERROR_MESSAGES[JH.ERROR_CODES.RESUME_MISSING], "error");
     return;
   }
 
-  setStatus(greetStatus, "打招呼语生成将在第四阶段接入。");
+  if (!llmStatus) {
+    setStatus(greetStatus, "正在检查模型配置，请稍后重试", "error");
+    refreshLlmState();
+    return;
+  }
+
+  if (!llmStatus.configured || !llmStatus.origin) {
+    setStatus(greetStatus, JH.ERROR_MESSAGES[JH.ERROR_CODES.LLM_NOT_CONFIGURED], "error");
+    return;
+  }
+
+  generateBtn.disabled = true;
+  generateBtn.textContent = "生成中...";
+  copyBtn.disabled = true;
+
+  try {
+    if (!llmPermissionGranted) {
+      setStatus(greetStatus, "正在申请模型接口访问权限...");
+      const approved = await chrome.permissions.request({
+        origins: [`${llmStatus.origin}/*`]
+      });
+      if (!approved) {
+        throw createUiError(
+          JH.ERROR_CODES.LLM_REQUEST_FAILED,
+          "未授予模型接口访问权限，无法生成"
+        );
+      }
+      llmPermissionGranted = true;
+    }
+
+    setStatus(greetStatus, "正在读取当前岗位信息...");
+    const jobContext = await readJobContext();
+
+    setStatus(greetStatus, `已读取「${jobContext.jobTitle}」，正在生成...`);
+    const result = await chrome.runtime.sendMessage({
+      type: JH.MESSAGES.GENERATE_GREETING,
+      payload: {
+        jobTitle: jobContext.jobTitle,
+        jd: jobContext.jd,
+        structured: storedProfile.structured
+      }
+    });
+
+    if (!result || !result.ok || !result.data || !result.data.greeting) {
+      const resultError = result && result.error;
+      throw createUiError(
+        (resultError && resultError.code) || JH.ERROR_CODES.LLM_REQUEST_FAILED,
+        resultError && resultError.message
+      );
+    }
+
+    renderGreeting(result.data.greeting);
+    setStatus(greetStatus, `已根据「${jobContext.jobTitle}」生成，可复制后发送给 HR。`, "success");
+  } catch (error) {
+    const code = error && error.code;
+    const message =
+      (error && error.message) || (code && JH.ERROR_MESSAGES[code]) || "生成失败，请稍后重试";
+    setStatus(greetStatus, message, "error");
+  } finally {
+    generateBtn.disabled = false;
+    generateBtn.textContent = "生成打招呼语";
+    copyBtn.disabled = !hasGreeting;
+  }
 });
 
 copyBtn.addEventListener("click", async () => {
@@ -272,3 +411,4 @@ copyBtn.addEventListener("click", async () => {
 });
 
 loadStoredResume();
+refreshLlmState();
