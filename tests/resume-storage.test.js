@@ -16,6 +16,26 @@ const RESUME_TEXT = [
   "JavaScript、React、TypeScript"
 ].join("\n");
 
+const PII_RESUME_TEXT = [
+  "李四",
+  "电话：138 0013 8000",
+  "邮箱：lisi@example.com",
+  "微信：lisi_wx",
+  "QQ：123456789",
+  "身份证号：110101199001011234",
+  "现居地：北京市朝阳区示例路 1 号",
+  "教育经历",
+  "2019.09-2023.06 示例大学 计算机科学与技术",
+  "工作经历",
+  "2023.07-至今 示例网络科技有限公司 前端开发工程师",
+  "负责招聘平台前端开发与组件库维护",
+  "专业技能",
+  "JavaScript、React、TypeScript"
+].join("\n");
+
+const PII_PATTERN =
+  /李四|138\s?0013\s?8000|lisi@example\.com|lisi_wx|123456789|110101199001011234|北京市朝阳区/;
+
 function setupResume(options = {}) {
   const dom = createDom({ url: "https://extension.invalid/popup.html" });
   const chrome = options.withChrome === false ? null : installChrome(dom.window, options.chrome);
@@ -60,6 +80,51 @@ test("简历解析：无分段标题时保留原文兜底", () => {
   assert.equal(profile.hasStructuredSections, false);
   assert.equal(profile.counts.other, 1);
   assert.match(profile.other[0].title, /个人介绍/);
+});
+
+test("简历解析：解析前移除姓名、电话、邮箱、微信、QQ、身份证与住址", () => {
+  const { dom } = setupResume();
+  const parser = dom.window.JH.resumeParser;
+
+  const redacted = parser.redactSensitiveInfo(PII_RESUME_TEXT);
+  const structured = parser.structureResume(PII_RESUME_TEXT);
+
+  assert.doesNotMatch(redacted, PII_PATTERN);
+  assert.doesNotMatch(JSON.stringify(structured), PII_PATTERN);
+  assert.match(redacted, /示例大学/);
+  assert.match(redacted, /前端开发工程师/);
+  assert.match(redacted, /组件库维护/);
+
+  const inline = parser.redactSensitiveInfo(
+    "王五 | 前端开发工程师\n教育经历\n2019.09-2023.06 示例大学 计算机科学与技术"
+  );
+  assert.doesNotMatch(inline, /王五/);
+  assert.match(inline, /前端开发工程师/);
+  assert.match(inline, /示例大学/);
+
+  const labeled = parser.redactSensitiveInfo(
+    "Name: John Smith\nProject Name: Atlas\n工作经历\n2022.07-至今 示例公司 后端开发"
+  );
+  assert.doesNotMatch(labeled, /John Smith/);
+  assert.match(labeled, /Project Name: Atlas/);
+  assert.match(labeled, /后端开发/);
+});
+
+test("简历解析：上传结果的原文与结构化经历均不含隐私字段", async () => {
+  const { dom } = setupResume();
+  dom.window.mammoth = {
+    extractRawText: async () => ({ value: PII_RESUME_TEXT })
+  };
+
+  const profile = await dom.window.JH.resumeParser.parseResumeFile(
+    makeFile("隐私简历.docx", "ignored")
+  );
+
+  assert.doesNotMatch(profile.rawText, PII_PATTERN);
+  assert.doesNotMatch(JSON.stringify(profile.structured), PII_PATTERN);
+  assert.match(profile.rawText, /示例大学/);
+  assert.equal(profile.structured.counts.work, 1);
+  assert.equal(profile.structured.counts.skills, 3);
 });
 
 test("简历解析：DOCX 文本解析并生成结构化结果", async () => {

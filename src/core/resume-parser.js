@@ -28,6 +28,17 @@
 
   const DATE_RANGE_RE = /(?:19|20)\d{2}\s*(?:[.\-/年]\s*\d{1,2}\s*月?)?\s*(?:-|–|—|~|至|到)\s*(?:(?:19|20)\d{2}\s*(?:[.\-/年]\s*\d{1,2}\s*月?)?|至今|现在|present|now)/i;
 
+  const PERSONAL_FIELD_LINE_RE = /^[ \t]*(?:姓\s*名|性\s*别|年\s*龄|出生(?:年月|日期)?|生\s*日|民\s*族|籍\s*贯|政治面貌|婚姻状况|身份证(?:号码|号)?|住\s*址|现居(?:地|地址)?|居住地|地\s*址|联系方式|联系(?:电话|方式)|电\s*话|手机(?:号码|号)?|电子邮箱|邮\s*箱|微信号?|QQ(?:号)?|wechat|weixin|e-?mail|phone|mobile|tel|address)(?:[ \t]*[:：][ \t]*|[ \t]+)[^\n]*$/gim;
+  const NAME_LABEL_RE = /^[ \t]*(?:姓\s*名|name)\s*[:：][^\n]*/gim;
+  const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+  const ID_CARD_RE = /(?<!\d)\d{17}[\dXx](?!\d)/g;
+  const MOBILE_RE = /(?<!\d)1[3-9]\d(?:[\s-]?\d{4}){2}(?!\d)/g;
+  const LANDLINE_RE = /(?<!\d)0\d{2,3}[- ]\d{7,8}(?!\d)/g;
+  const WECHAT_RE = /(?:微信号?|wechat(?:\s*id)?|wx(?:id)?)\s*[:：]?\s*[A-Za-z][-_A-Za-z0-9]{5,19}/gi;
+  const QQ_RE = /QQ\s*(?:号)?\s*[:：]?\s*\d{5,12}/gi;
+
+  const PERSONAL_HEADER_RE = /^(?:个人简历|求职简历|简历|resume|curriculum\s+vitae|基本信息|个人信息|个人资料|联系方式|求职意向|求职目标|应聘职位|目标岗位)$/i;
+
   const SCRIPT_BASE = (() => {
     if (typeof document === "undefined") return "";
     const script = document.currentScript;
@@ -188,6 +199,79 @@
     };
   }
 
+  function isLikelyName(line) {
+    const value = line.trim();
+    if (!value || value.length > 20) return false;
+    if (/[0-9@:：|｜,，;；()（）]/.test(value)) return false;
+    if (PERSONAL_HEADER_RE.test(value)) return false;
+    if (parseSectionHeading(value)) return false;
+    if (/(?:大学|学院|学校|公司|集团|科技|有限|简历)$/.test(value)) return false;
+    if (/^[\u4e00-\u9fa5]{2,4}$/.test(value)) return true;
+    return /^[A-Z][A-Za-z'-]+(?:\s+[A-Z][A-Za-z'-]+){1,2}$/.test(value);
+  }
+
+  function stripInlineName(line) {
+    const match = line.match(
+      /^([\u4e00-\u9fa5]{2,4}|[A-Z][A-Za-z'-]+(?:\s+[A-Z][A-Za-z'-]+){1,2})[ \t]*(?:[|｜·•]|\t| {2,}|[-–—])[ \t]*(.+)$/
+    );
+    if (!match) return line;
+
+    const candidate = match[1];
+    if (parseSectionHeading(candidate)) return line;
+    if (/^(?:求职意向|求职目标|应聘岗位|目标岗位|项目名称|公司名称|岗位名称)$/.test(candidate)) return line;
+    if (/(?:大学|学院|学校|公司|集团|科技|有限|简历|专业)$/.test(candidate)) return line;
+    return match[2].trim();
+  }
+
+  function redactLeadingName(text) {
+    const lines = text.split("\n");
+    let inspected = 0;
+
+    for (let index = 0; index < lines.length && inspected < 6; index++) {
+      const line = lines[index].trim();
+      if (!line) continue;
+
+      inspected++;
+      if (PERSONAL_HEADER_RE.test(line)) continue;
+      if (parseSectionHeading(line)) break;
+      if (isLikelyName(line)) {
+        lines[index] = "";
+        break;
+      }
+
+      const withoutName = stripInlineName(line);
+      if (withoutName !== line) {
+        lines[index] = withoutName;
+        break;
+      }
+
+      break;
+    }
+
+    return lines.join("\n");
+  }
+
+  function redactSensitiveInfo(text) {
+    const redacted = normalizeText(text)
+      .replace(PERSONAL_FIELD_LINE_RE, "")
+      .replace(NAME_LABEL_RE, "")
+      .replace(WECHAT_RE, "")
+      .replace(QQ_RE, "")
+      .replace(EMAIL_RE, "")
+      .replace(ID_CARD_RE, "")
+      .replace(MOBILE_RE, "")
+      .replace(LANDLINE_RE, "")
+      .split("\n")
+      .map((line) =>
+        line
+          .replace(/[ \t]{2,}/g, " ")
+          .replace(/^[ \t|｜,，;；]+|[ \t|｜,，;；]+$/g, "")
+      )
+      .join("\n");
+
+    return normalizeText(redactLeadingName(redacted));
+  }
+
   function makeEntry(lines) {
     const first = lines[0] || "";
     const match = first.match(DATE_RANGE_RE);
@@ -251,7 +335,7 @@
     let currentKey = "other";
     let hasStructuredSections = false;
 
-    const lines = normalizeText(text).split("\n").map((line) => line.trim());
+    const lines = redactSensitiveInfo(text).split("\n").map((line) => line.trim());
 
     for (const line of lines) {
       if (!line) {
@@ -326,7 +410,11 @@
       throw createError("RESUME_NO_TEXT");
     }
 
-    const clippedText = normalized.slice(0, MAX_TEXT_LENGTH);
+    const redacted = redactSensitiveInfo(normalized);
+    if (!redacted || redacted.length < 20) {
+      throw createError("RESUME_NO_TEXT");
+    }
+    const clippedText = redacted.slice(0, MAX_TEXT_LENGTH);
     const structured = structureResume(clippedText);
 
     return {
@@ -335,8 +423,8 @@
       fileType: extension === ".pdf" ? "pdf" : "docx",
       fileSize: typeof file.size === "number" ? file.size : 0,
       uploadedAt: new Date().toISOString(),
-      textLength: normalized.length,
-      textTruncated: normalized.length > MAX_TEXT_LENGTH,
+      textLength: clippedText.length,
+      textTruncated: redacted.length > MAX_TEXT_LENGTH,
       rawText: clippedText,
       structured
     };
@@ -348,6 +436,7 @@
     MAX_TEXT_LENGTH,
     SUPPORTED_EXTENSIONS,
     normalizeText,
+    redactSensitiveInfo,
     structureResume,
     parseResumeFile
   };
