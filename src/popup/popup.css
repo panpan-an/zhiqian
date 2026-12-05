@@ -260,6 +260,23 @@ body.jh-embedded {
   word-break: break-word;
 }
 
+.jh-result-text[contenteditable="plaintext-only"],
+.jh-result-text[contenteditable="true"] {
+  background: var(--jh-card-bg);
+  cursor: text;
+}
+
+.jh-result-text[contenteditable="plaintext-only"]:focus,
+.jh-result-text[contenteditable="true"]:focus {
+  outline: 2px solid var(--jh-primary);
+  outline-offset: -2px;
+}
+
+.jh-edit-tip {
+  color: #94a3b8;
+  font-weight: 400;
+}
+
 .jh-result-text.is-placeholder {
   color: var(--jh-text-secondary);
 }

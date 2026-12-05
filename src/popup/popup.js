@@ -10,6 +10,7 @@ const generateBtn = document.getElementById("jh-generate");
 const greetStatus = document.getElementById("jh-greet-status");
 const copyBtn = document.getElementById("jh-copy");
 const resultText = document.getElementById("jh-result-text");
+const editTip = document.getElementById("jh-edit-tip");
 const closePanelBtn = document.getElementById("jh-close-panel");
 
 let hasStoredResume = false;
@@ -19,11 +20,16 @@ let resumeLoading = true;
 let llmStatus = null;
 let llmPermissionGranted = false;
 
+function postToPanel(type) {
+  if (window.self === window.top) return;
+  window.parent.postMessage({ type }, "*");
+}
+
 if (window.self !== window.top) {
   document.body.classList.add("jh-embedded");
   closePanelBtn.hidden = false;
   closePanelBtn.addEventListener("click", () => {
-    window.parent.postMessage({ type: "JH_CLOSE_PANEL" }, "*");
+    postToPanel(JH.MESSAGES.CLOSE_PANEL);
   });
 }
 
@@ -199,9 +205,19 @@ async function refreshLlmState() {
 function renderGreeting(greeting) {
   resultText.textContent = greeting;
   resultText.classList.remove("is-placeholder");
+  resultText.setAttribute("contenteditable", "plaintext-only");
+  resultText.setAttribute("spellcheck", "false");
+  resultText.setAttribute("role", "textbox");
+  resultText.setAttribute("aria-label", "打招呼语，可直接点击编辑");
+  editTip.hidden = false;
   copyBtn.disabled = false;
   hasGreeting = true;
 }
+
+resultText.addEventListener("input", () => {
+  if (!hasGreeting) return;
+  copyBtn.disabled = resultText.textContent.trim() === "";
+});
 
 async function queryActiveCompany() {
   if (queryCompanyBtn.disabled) return;
@@ -276,12 +292,19 @@ queryCompanyBtn.addEventListener("click", queryActiveCompany);
 
 uploadResumeBtn.addEventListener("click", () => {
   if (uploadResumeBtn.disabled) return;
+  postToPanel(JH.MESSAGES.PIN_PANEL);
   resumeInput.click();
+});
+
+resumeInput.addEventListener("cancel", () => {
+  postToPanel(JH.MESSAGES.UNPIN_PANEL);
 });
 
 resumeInput.addEventListener("change", async () => {
   const file = resumeInput.files && resumeInput.files[0];
   if (!file) return;
+
+  postToPanel(JH.MESSAGES.PIN_PANEL);
 
   if (!JH.resumeParser || !JH.storage) {
     resetResumeSelection("简历解析组件加载失败，请重新打开插件", "error");
@@ -345,6 +368,8 @@ generateBtn.addEventListener("click", async () => {
   generateBtn.disabled = true;
   generateBtn.textContent = "生成中...";
   copyBtn.disabled = true;
+  postToPanel(JH.MESSAGES.PIN_PANEL);
+  let generated = false;
 
   try {
     if (!llmPermissionGranted) {
@@ -383,6 +408,7 @@ generateBtn.addEventListener("click", async () => {
     }
 
     renderGreeting(result.data.greeting);
+    generated = true;
     setStatus(greetStatus, `已根据「${jobContext.jobTitle}」生成，可复制后发送给 HR。`, "success");
   } catch (error) {
     const code = error && error.code;
@@ -393,6 +419,7 @@ generateBtn.addEventListener("click", async () => {
     generateBtn.disabled = false;
     generateBtn.textContent = "生成打招呼语";
     copyBtn.disabled = !hasGreeting;
+    if (generated) postToPanel(JH.MESSAGES.UNPIN_PANEL);
   }
 });
 

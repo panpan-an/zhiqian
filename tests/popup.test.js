@@ -60,6 +60,30 @@ function elements(dom) {
   };
 }
 
+function setupEmbeddedPopup(options = {}) {
+  const dom = createDom({
+    url: "chrome-extension://test/src/popup/popup.html",
+    html: "<!doctype html><html><body></body></html>"
+  });
+  const frame = dom.window.document.createElement("iframe");
+  dom.window.document.body.appendChild(frame);
+  const win = frame.contentWindow;
+  win.document.open();
+  win.document.write(POPUP_HTML);
+  win.document.close();
+
+  const chrome = installChrome(win, options.chrome || {});
+  if (options.mammoth) win.mammoth = options.mammoth;
+  loadScripts(win, ["messages", "storage", "resumeParser", "popup"]);
+
+  const messages = [];
+  dom.window.addEventListener("message", (event) => {
+    messages.push(event.data);
+  });
+
+  return { dom, win, chrome, messages };
+}
+
 function chooseFile(dom, file) {
   const input = elements(dom).input;
   Object.defineProperty(input, "files", {
@@ -232,6 +256,57 @@ test("上传简历：解析成功后保存并展示摘要", async () => {
   assert.equal(chrome.store.jh_resumeProfile.structured.counts.work, 1);
 });
 
+test("上传简历：内嵌面板上传完成后仍保持固定", async () => {
+  const { win, messages } = setupEmbeddedPopup({
+    mammoth: { extractRawText: async () => ({ value: RESUME_TEXT }) }
+  });
+  await flush(win);
+
+  chooseFile({ window: win }, makeDocxFile());
+  await flush(win, 20);
+
+  const types = messages.map((message) => message && message.type);
+  assert.ok(types.includes("JH_PIN_PANEL"));
+  assert.equal(types.includes("JH_UNPIN_PANEL"), false);
+  assert.match(win.document.getElementById("jh-resume-status").textContent, /已保存：resume\.docx/);
+});
+
+test("生成打招呼语：内嵌面板生成完成后解除固定恢复自动收起", async () => {
+  const { win, chrome, messages } = setupEmbeddedPopup({
+    chrome: {
+      storage: {
+        jh_resumeProfile: {
+          fileName: "resume.pdf",
+          uploadedAt: new Date().toISOString(),
+          structured: { counts: { education: 1 } }
+        }
+      },
+      onRuntimeMessage: runtimeResponder({
+        llmStatus: CONFIGURED_STATUS,
+        generate: JH_OK({ greeting: "您好，希望进一步沟通。" })
+      }),
+      permissionContains: true
+    }
+  });
+  chrome.setContentResponder(() => JH_OK(JOB_CONTEXT));
+  await flush(win);
+
+  click({ window: win }, elements({ window: win }).generate);
+  await flush(win, 20);
+
+  const types = messages.map((message) => message && message.type);
+  const pinIndex = types.indexOf("JH_PIN_PANEL");
+  const unpinIndex = types.lastIndexOf("JH_UNPIN_PANEL");
+
+  assert.ok(pinIndex >= 0);
+  assert.ok(unpinIndex > pinIndex);
+  assert.equal(types[types.length - 1], "JH_UNPIN_PANEL");
+  assert.match(
+    win.document.getElementById("jh-result-text").textContent,
+    /希望进一步沟通/
+  );
+});
+
 test("生成打招呼语：未上传简历时不读取 JD、不调用模型", async () => {
   const { dom, chrome } = setupPopup({ chrome: { onRuntimeMessage: runtimeResponder() } });
   await flush(dom.window);
@@ -349,6 +424,68 @@ test("生成打招呼语：完整流程成功、结果可复制", async () => {
     "您好，我有两年 React 项目经验，希望进一步沟通。"
   ]);
   assert.equal(ui.copy.textContent, "已复制");
+});
+
+test("生成打招呼语：结果可直接点击编辑并复制编辑后的内容", async () => {
+  const { dom, chrome } = setupPopup({
+    mammoth: { extractRawText: async () => ({ value: RESUME_TEXT }) },
+    chrome: {
+      onRuntimeMessage: runtimeResponder({
+        llmStatus: CONFIGURED_STATUS,
+        generate: JH_OK({ greeting: "您好，我有两年 React 项目经验，希望进一步沟通。" })
+      }),
+      permissionContains: true
+    }
+  });
+  dom.window.chrome.tabs.sendMessage = async () => JH_OK(JOB_CONTEXT);
+  await flush(dom.window);
+  chooseFile(dom, makeDocxFile());
+  await flush(dom.window, 20);
+
+  click(dom, elements(dom).generate);
+  await flush(dom.window, 20);
+
+  const ui = elements(dom);
+  assert.equal(ui.result.getAttribute("contenteditable"), "plaintext-only");
+  assert.equal(dom.window.document.getElementById("jh-edit-tip").hidden, false);
+
+  ui.result.textContent = "您好，我熟悉 React 与 TypeScript，希望与您沟通。";
+  ui.result.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+
+  click(dom, ui.copy);
+  await flush(dom.window);
+  assert.deepEqual([...chrome.calls.clipboard], [
+    "您好，我熟悉 React 与 TypeScript，希望与您沟通。"
+  ]);
+});
+
+test("生成打招呼语：清空编辑内容时禁用复制，重新输入后恢复", async () => {
+  const { dom } = setupPopup({
+    mammoth: { extractRawText: async () => ({ value: RESUME_TEXT }) },
+    chrome: {
+      onRuntimeMessage: runtimeResponder({
+        llmStatus: CONFIGURED_STATUS,
+        generate: JH_OK({ greeting: "您好，我有相关经验。" })
+      }),
+      permissionContains: true
+    }
+  });
+  dom.window.chrome.tabs.sendMessage = async () => JH_OK(JOB_CONTEXT);
+  await flush(dom.window);
+  chooseFile(dom, makeDocxFile());
+  await flush(dom.window, 20);
+
+  click(dom, elements(dom).generate);
+  await flush(dom.window, 20);
+
+  const ui = elements(dom);
+  ui.result.textContent = "   ";
+  ui.result.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  assert.equal(ui.copy.disabled, true);
+
+  ui.result.textContent = "您好，希望沟通。";
+  ui.result.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  assert.equal(ui.copy.disabled, false);
 });
 
 test("生成打招呼语：模型鉴权失败给出明确提示", async () => {

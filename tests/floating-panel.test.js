@@ -46,6 +46,65 @@ test("悬浮入口：Esc 关闭面板", () => {
   assert.equal(container.classList.contains("is-open"), false);
 });
 
+test("悬浮入口：上传时固定面板，鼠标移出后不自动收起", async () => {
+  const { dom } = setupPanel("https://www.zhipin.com/job_detail/demo.html");
+  const container = dom.window.document.querySelector(".jh-floating");
+  const iframe = dom.window.document.querySelector(".jh-panel-frame");
+  const panel = dom.window.document.querySelector(".jh-panel");
+  const pill = dom.window.document.querySelector(".jh-pill");
+
+  pill.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+  dom.window.dispatchEvent(
+    new dom.window.MessageEvent("message", {
+      data: { type: "JH_PIN_PANEL" },
+      source: iframe.contentWindow
+    })
+  );
+
+  assert.equal(container.classList.contains("is-pinned"), true);
+
+  panel.dispatchEvent(new dom.window.MouseEvent("mouseleave", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 320));
+
+  assert.equal(container.classList.contains("is-open"), true);
+
+  dom.window.document.dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+  );
+  assert.equal(container.classList.contains("is-open"), false);
+  assert.equal(container.classList.contains("is-pinned"), false);
+});
+
+test("悬浮入口：取消上传后解除固定并恢复自动收起", async () => {
+  const { dom } = setupPanel("https://www.zhipin.com/job_detail/demo.html");
+  const container = dom.window.document.querySelector(".jh-floating");
+  const iframe = dom.window.document.querySelector(".jh-panel-frame");
+  const panel = dom.window.document.querySelector(".jh-panel");
+  const pill = dom.window.document.querySelector(".jh-pill");
+
+  pill.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+  dom.window.dispatchEvent(
+    new dom.window.MessageEvent("message", {
+      data: { type: "JH_PIN_PANEL" },
+      source: iframe.contentWindow
+    })
+  );
+  dom.window.dispatchEvent(
+    new dom.window.MessageEvent("message", {
+      data: { type: "JH_UNPIN_PANEL" },
+      source: iframe.contentWindow
+    })
+  );
+
+  assert.equal(container.classList.contains("is-pinned"), false);
+  assert.equal(container.classList.contains("is-open"), true);
+
+  panel.dispatchEvent(new dom.window.MouseEvent("mouseleave", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 320));
+
+  assert.equal(container.classList.contains("is-open"), false);
+});
+
 test("悬浮入口：列表页与非目标站点不注入", () => {
   const listPage = setupPanel("https://www.zhipin.com/web/geek/job");
   assert.equal(listPage.dom.window.document.getElementById("jh-floating-root"), null);
