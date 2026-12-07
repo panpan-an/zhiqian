@@ -1,7 +1,7 @@
 (() => {
-  const REQUEST_TIMEOUT = 30000;
-  const MAX_TOKENS = 800;
-  const TRUNCATION_RETRY_MAX_TOKENS = 1200;
+  const REQUEST_TIMEOUT = 60000;
+  const MAX_TOKENS = 2000;
+  const TRUNCATION_RETRY_MAX_TOKENS = 4000;
   const MAX_JD_LENGTH = 6000;
   const MAX_DETAIL_LENGTH = 600;
   const MAX_ENTRIES = 8;
@@ -10,12 +10,15 @@
 
   const SYSTEM_PROMPT = [
     "你是一名帮助求职者给招聘方 HR 写打招呼语的助手。必须遵守：",
-    "1. 只能使用用户提供的真实教育、工作、项目、技能信息，严禁编造、夸大或补充不存在的经历；",
-    "2. 必须结合岗位要求，选择 1-2 段最相关的真实经历作为切入点；",
-    "3. 若没有直接匹配的经历，只能如实弱化表达，不得虚构；",
-    "4. 输出一段中文，120-200 字，自然、礼貌、简洁，像即时沟通的开场白；",
-    "5. 不要标题、不要署名、不要列表、不要 Markdown、不要模板套话；",
-    "6. 全文必须控制在 200 字以内并完整收尾，不要写到一半中断。"
+    "1. 开头硬规则：前 15 个字（含“您好，”）必须直接写出与岗位最匹配的核心亮点，如“您好，3年新媒体运营经验…”“您好，Java 开发3年…”；禁止以“我对这个岗位/贵司很感兴趣”“本人性格开朗”“学习能力强”等空泛话开头；",
+    "2. 固定结构公式：岗位匹配优势 + 核心经验/技能 + 求职状态/行动请求；先亮匹配点，再补 1-2 条与岗位要求直接对应的真实经历或数据成果，最后表达沟通或面试请求；",
+    "3. 紧扣岗位描述（JD）：识别 JD 最看重的技能或经验，直接点明自己具备这些能力，优先复用 JD 中的关键词；",
+    "4. 身份模板按条件使用，不得硬套：简历明确显示有工作经历时，可参考职场人写法（X年XX岗位经验 + 擅长技能 + 公司/项目 + 数据成果 + 请求沟通）；简历明确显示在读/应届/实习且无正式工作经历时，可参考应届生/实习生写法（学校专业年级 + 相关实习/项目 + 技能工具，简历中有到岗时间或实习时长则前置说明）；若无法从简历明确判断身份，禁止套用以上任一模板，直接按第 2 条公式生成；",
+    "5. 只能使用用户提供的真实教育、工作、项目、技能信息，严禁编造、夸大或补充不存在的经历；身份、到岗时间、实习时长、公司、项目、数据成果等简历中没有的信息一律不得推断或编造；",
+    "6. 若没有直接匹配的经历，只能如实弱化表达，不得虚构；",
+    "7. 输出一段中文，120-200 字，自然、礼貌、简洁，像即时沟通的开场白；",
+    "8. 不要标题、不要署名、不要列表、不要 Markdown、不要模板套话；",
+    "9. 全文必须控制在 200 字以内并完整收尾，不要写到一半中断。"
   ].join("\n");
 
   function createError(code, message, extra) {
@@ -61,10 +64,12 @@
 
   function getConfig() {
     const source = (globalThis.JH && JH.localLlmConfig) || {};
+    const thinking = String(source.thinking || "").trim().toLowerCase();
     return {
       baseUrl: normalizeBaseUrl(source.baseUrl),
       model: String(source.model || "").trim(),
-      apiKey: String(source.apiKey || "").trim()
+      apiKey: String(source.apiKey || "").trim(),
+      thinking: thinking === "enabled" || thinking === "disabled" ? thinking : ""
     };
   }
 
@@ -135,7 +140,8 @@
       formatSection("教育经历", structured.education),
       formatSection("工作经历", structured.work),
       formatSection("项目经历", structured.projects),
-      skills.length ? `【技能】\n${skills.join("、")}` : ""
+      skills.length ? `【技能】\n${skills.join("、")}` : "",
+      formatSection("其他信息", structured.other)
     ].filter(Boolean);
 
     return sections.join("\n\n").slice(0, MAX_EXPERIENCE_LENGTH);
@@ -169,6 +175,15 @@
     }
 
     const maxTokens = Number(settings.maxTokens) > 0 ? Number(settings.maxTokens) : MAX_TOKENS;
+    const requestBody = {
+      model: config.model,
+      messages,
+      temperature: typeof settings.temperature === "number" ? settings.temperature : 0.6,
+      max_tokens: maxTokens,
+      stream: false
+    };
+    if (config.thinking) requestBody.thinking = { type: config.thinking };
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), settings.timeout || REQUEST_TIMEOUT);
     let response;
@@ -180,13 +195,7 @@
           "Content-Type": "application/json",
           Authorization: `Bearer ${config.apiKey}`
         },
-        body: JSON.stringify({
-          model: config.model,
-          messages,
-          temperature: typeof settings.temperature === "number" ? settings.temperature : 0.6,
-          max_tokens: maxTokens,
-          stream: false
-        }),
+        body: JSON.stringify(requestBody),
         signal: controller.signal
       });
     } catch (error) {
@@ -228,14 +237,9 @@
     }
 
     const content = extractContent(data);
-    if (!content) {
-      throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "模型返回内容为空，请重试", {
-        retryable: true
-      });
-    }
-
     const finishReason =
       data && data.choices && data.choices[0] ? data.choices[0].finish_reason : "";
+
     if (finishReason === "length") {
       if (!settings.truncationRetried && maxTokens < TRUNCATION_RETRY_MAX_TOKENS) {
         return doRequestChat(config, messages, {
@@ -246,6 +250,12 @@
       }
       throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "生成内容不完整，请重试", {
         retryable: false
+      });
+    }
+
+    if (!content) {
+      throw createError(JH.ERROR_CODES.LLM_REQUEST_FAILED, "模型返回内容为空，请重试", {
+        retryable: true
       });
     }
 
@@ -297,7 +307,11 @@
           "求职者真实经历：",
           experience,
           "",
-          "请生成打招呼语。"
+          "请生成打招呼语。严格要求：",
+          "1. 前 15 个字（含“您好，”）必须是岗位最匹配的核心亮点，不得以“对这个岗位/贵司感兴趣”等空话开头；",
+          "2. 按“岗位匹配优势 + 核心经验/技能 + 求职状态/行动请求”组织；",
+          "3. 仅当简历能明确判断身份时才参考职场人或应届生/实习生写法，判断不出则按上述公式生成，不得硬套模板；",
+          "4. 简历中没有的身份、到岗时间、实习时长、经历或数据一律不得编造。"
         ].join("\n")
       }
     ];

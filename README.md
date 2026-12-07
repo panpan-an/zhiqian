@@ -25,9 +25,10 @@
    JH_LLM_BASE_URL=https://api.example.com/v1
    JH_LLM_MODEL=your-model-name
    JH_LLM_API_KEY=your-api-key
+   JH_LLM_THINKING=disabled
    ```
 
-   也兼容 `DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`DEEPSEEK_API_KEY` 命名。
+   也兼容 `DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`DEEPSEEK_API_KEY` 命名。`JH_LLM_THINKING` 可选：推理模型填 `disabled` 可关闭思考、明显提速；留空则不发送该参数。
 
 2. 生成扩展内配置：
 

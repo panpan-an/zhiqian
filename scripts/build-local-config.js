@@ -38,10 +38,12 @@ function build() {
   }
 
   const env = parseEnv(fs.readFileSync(ENV_PATH, "utf8"));
+  const thinking = String(env.JH_LLM_THINKING || "").trim().toLowerCase();
   const config = {
     baseUrl: env.JH_LLM_BASE_URL || env.DEEPSEEK_BASE_URL || "",
     model: env.JH_LLM_MODEL || env.DEEPSEEK_MODEL || "",
-    apiKey: env.JH_LLM_API_KEY || env.DEEPSEEK_API_KEY || ""
+    apiKey: env.JH_LLM_API_KEY || env.DEEPSEEK_API_KEY || "",
+    thinking: thinking === "enabled" || thinking === "disabled" ? thinking : ""
   };
 
   const lines = [

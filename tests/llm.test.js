@@ -86,6 +86,22 @@ test("模型配置：状态区分已配置与未配置", () => {
   assert.equal(missingKey.dom.window.JH.llm.getStatus().configured, false);
 });
 
+test("模型配置：thinking 仅在显式配置时随请求发送", async () => {
+  const disabled = setupLlm({ ...CONFIG, thinking: "disabled" });
+  disabled.dom.window.__nextResponse = () => successResponse("您好，3年前端开发经验。");
+
+  await disabled.dom.window.JH.llm.generateGreeting(greetingPayload());
+  const disabledBody = JSON.parse(disabled.requests[0].options.body);
+  assert.deepEqual(disabledBody.thinking, { type: "disabled" });
+
+  const defaulted = setupLlm(CONFIG);
+  defaulted.dom.window.__nextResponse = () => successResponse("您好，3年前端开发经验。");
+
+  await defaulted.dom.window.JH.llm.generateGreeting(greetingPayload());
+  const defaultedBody = JSON.parse(defaulted.requests[0].options.body);
+  assert.equal("thinking" in defaultedBody, false);
+});
+
 test("生成拦截：未配置、JD 缺失、可用经历缺失都不请求接口", async () => {
   const unconfigured = setupLlm();
   await assert.rejects(
@@ -144,7 +160,7 @@ test("生成请求：参数正确，仅发送结构化经历并过滤邮箱、�
   const body = JSON.parse(requests[0].options.body);
   assert.equal(body.model, "demo-model");
   assert.equal(body.temperature, 0.6);
-  assert.equal(body.max_tokens, 800);
+  assert.equal(body.max_tokens, 2000);
   assert.equal(body.stream, false);
 
   const userMessage = body.messages.find((message) => message.role === "user").content;
@@ -156,6 +172,50 @@ test("生成请求：参数正确，仅发送结构化经历并过滤邮箱、�
   assert.doesNotMatch(userMessage, /https?:\/\//);
   assert.doesNotMatch(userMessage, /work@example\.com/);
   assert.doesNotMatch(userMessage, /13900139000/);
+});
+
+test("生成提示词：约束前15字亮点、通用公式、条件性身份模板与不编造", async () => {
+  const { dom, requests } = setupLlm(CONFIG);
+  dom.window.__nextResponse = () =>
+    successResponse("您好，3年前端开发经验，熟悉 React 与 TypeScript。");
+
+  await dom.window.JH.llm.generateGreeting(greetingPayload());
+
+  const body = JSON.parse(requests[0].options.body);
+  const systemMessage = body.messages.find((message) => message.role === "system").content;
+  const userMessage = body.messages.find((message) => message.role === "user").content;
+
+  assert.match(systemMessage, /前 15 个字/);
+  assert.match(systemMessage, /岗位匹配优势 \+ 核心经验\/技能 \+ 求职状态\/行动请求/);
+  assert.match(systemMessage, /无法从简历明确判断身份/);
+  assert.match(systemMessage, /不得推断或编造/);
+  assert.match(systemMessage, /不得硬套/);
+  assert.match(userMessage, /前 15 个字/);
+  assert.match(userMessage, /不得硬套模板/);
+  assert.match(userMessage, /一律不得编造/);
+});
+
+test("生成提示词：简历其他信息会作为补充经历传入", async () => {
+  const { dom, requests } = setupLlm(CONFIG);
+  dom.window.__nextResponse = () => successResponse("您好，可随时到岗，实习 6 个月。");
+
+  await dom.window.JH.llm.generateGreeting(
+    greetingPayload({
+      structured: {
+        education: [],
+        work: [],
+        projects: [],
+        skills: ["React"],
+        other: [{ period: "", title: "求职意向", details: "到岗时间：随时到岗；实习时长：6 个月" }]
+      }
+    })
+  );
+
+  const body = JSON.parse(requests[0].options.body);
+  const userMessage = body.messages.find((message) => message.role === "user").content;
+  assert.match(userMessage, /【其他信息】/);
+  assert.match(userMessage, /随时到岗/);
+  assert.match(userMessage, /实习时长：6 个月/);
 });
 
 test("生成请求：兼容数组形式的 content 并清理引号", async () => {
@@ -186,8 +246,34 @@ test("生成重试：内容被截断时自动扩大 max_tokens 并重试一次",
 
   assert.equal(greeting, "您好，我是前端工程师，有完整的 React 项目经验。");
   assert.equal(requests.length, 2);
-  assert.equal(JSON.parse(requests[0].options.body).max_tokens, 800);
-  assert.equal(JSON.parse(requests[1].options.body).max_tokens, 1200);
+  assert.equal(JSON.parse(requests[0].options.body).max_tokens, 2000);
+  assert.equal(JSON.parse(requests[1].options.body).max_tokens, 4000);
+});
+
+test("生成重试：推理模型思考占满输出、content 为空时自动扩大 max_tokens 并重试", async () => {
+  const { dom, requests } = setupLlm(CONFIG);
+  let call = 0;
+  dom.window.__nextResponse = () => {
+    call += 1;
+    if (call === 1) {
+      return jsonResponse({
+        choices: [
+          {
+            message: { content: "", reasoning_content: "先分析岗位要求，再组织开场白……" },
+            finish_reason: "length"
+          }
+        ]
+      });
+    }
+    return successResponse("您好，3年前端开发经验，熟悉 React 与 TypeScript。");
+  };
+
+  const greeting = await dom.window.JH.llm.generateGreeting(greetingPayload());
+
+  assert.equal(greeting, "您好，3年前端开发经验，熟悉 React 与 TypeScript。");
+  assert.equal(requests.length, 2);
+  assert.equal(JSON.parse(requests[0].options.body).max_tokens, 2000);
+  assert.equal(JSON.parse(requests[1].options.body).max_tokens, 4000);
 });
 
 test("生成失败：持续截断只重试一次并提示内容不完整", async () => {
