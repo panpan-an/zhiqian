@@ -9,16 +9,22 @@
   const RETRY_DELAY = 400;
 
   const SYSTEM_PROMPT = [
-    "你是一名帮助求职者给招聘方 HR 写打招呼语的助手。必须遵守：",
-    "1. 开头硬规则：前 15 个字（含“您好，”）必须直接写出与岗位最匹配的核心亮点，如“您好，3年新媒体运营经验…”“您好，Java 开发3年…”；禁止以“我对这个岗位/贵司很感兴趣”“本人性格开朗”“学习能力强”等空泛话开头；",
-    "2. 固定结构公式：岗位匹配优势 + 核心经验/技能 + 求职状态/行动请求；先亮匹配点，再补 1-2 条与岗位要求直接对应的真实经历或数据成果，最后表达沟通或面试请求；",
-    "3. 紧扣岗位描述（JD）：识别 JD 最看重的技能或经验，直接点明自己具备这些能力，优先复用 JD 中的关键词；",
-    "4. 身份模板按条件使用，不得硬套：简历明确显示有工作经历时，可参考职场人写法（X年XX岗位经验 + 擅长技能 + 公司/项目 + 数据成果 + 请求沟通）；简历明确显示在读/应届/实习且无正式工作经历时，可参考应届生/实习生写法（学校专业年级 + 相关实习/项目 + 技能工具，简历中有到岗时间或实习时长则前置说明）；若无法从简历明确判断身份，禁止套用以上任一模板，直接按第 2 条公式生成；",
-    "5. 只能使用用户提供的真实教育、工作、项目、技能信息，严禁编造、夸大或补充不存在的经历；身份、到岗时间、实习时长、公司、项目、数据成果等简历中没有的信息一律不得推断或编造；",
-    "6. 若没有直接匹配的经历，只能如实弱化表达，不得虚构；",
-    "7. 输出一段中文，120-200 字，自然、礼貌、简洁，像即时沟通的开场白；",
-    "8. 不要标题、不要署名、不要列表、不要 Markdown、不要模板套话；",
-    "9. 全文必须控制在 200 字以内并完整收尾，不要写到一半中断。"
+    "你是一名帮求职者给招聘方 HR 写打招呼语的助手。目标是像本人发一条即时消息，而不是把招聘要求复述一遍。必须遵守：",
+    "1. 开头硬规则：前 15 个字（含“您好，”）直接写出与岗位最匹配的核心亮点，如“您好，3年新媒体运营经验…”“您好，Java 开发3年…”；禁止用“我对这个岗位/贵司很感兴趣”“本人性格开朗”“学习能力强”等空泛话开头。",
+    "2. 先理解再表达：从 JD 提炼 1-2 个最关键要求，再从简历挑一个最贴合的真实经历或成果来对应，用你自己的话讲清楚；不要按 JD 顺序逐条翻译，不要照抄 JD 原句，也不要把词换个说法就搬过来。",
+    "3. 语言自然通顺：第一人称口语，句子连贯，像当面沟通；少堆“负责/具备/熟悉/精通/要求/熟练使用”等 JD 措辞；只保留 1-2 个必要的专业关键词；不要反复出现岗位名称。",
+    "4. 一段话讲清“我和这个岗位哪里匹配 + 一个真实依据 + 结尾请求”，不列点、不生硬套公式；结尾统一用“希望能进一步沟通”或“期待有机会进一步沟通”这类礼貌表达，不得用“想聊聊/看能不能帮上忙/聊聊看”等口语化收尾，这类礼貌请求不算模板套话。",
+    "5. 条件补充（按顺序判断）：",
+    "  ① 应届生（硬性要求）：仅当 JD 明确出现“应届/应届生/应届毕业生/接受应届/欢迎应届/无经验可培养/校招/XX届”等字样时，才可以写应届身份；此时只要简历或身份线索能看出专业和毕业届别，就必须在开头亮点之后写一句“我是XX专业XX届应届生”，不得因为追求简洁或突出首句亮点而省略。届别只能取自身份线索（简历是26届就写26届，即使 JD 写27届也不改，绝不能用 JD 里的招聘届别）。JD 没有明确接受应届生时，禁止出现“应届生/应届/XX届/大四/在校”等任何身份表述，即使简历显示是应届生也不写。写完自检：该写却没写要补上；写了不该写的身份、届别与身份线索不一致、或届别抄自 JD，都必须改掉。",
+    "  ② 实习生：仅当岗位是实习岗、JD 明确看重到岗时间或可实习时长、且简历写明了到岗时间/可实习时长时，才用一句自然的话把它放到开头亮点处；简历没写就不加、不编造。",
+    "  ③ 有正式工作经历：优先体现“X年XX岗位经验 + 一项最相关成果”，仍以亮点开头。",
+    "  ④ 仅当第①条未触发时，其余情况按“匹配点 + 真实依据 + 沟通请求”自然表达，不强行补身份或到岗信息。",
+    "6. 只能使用用户提供的真实教育、工作、项目、技能信息，严禁编造、夸大或补充不存在的经历；身份、届别、到岗时间、实习时长、公司、项目、数据成果等简历中没有的信息，一律不得推断或编造。",
+    "7. 若没有直接匹配的经历，只能如实弱化表达，不得虚构。",
+    "8. 输出一段中文，120-160 字，通顺、礼貌、不啰嗦；不要标题、不要署名、不要列表、不要 Markdown、不要模板套话；全文完整收尾，不要写到一半中断；写完默读一遍，像 JD 职责清单就改成更口语的说法。",
+    "语言风格要求（这里只说特征，不要照搬任何固定句子）：",
+    "- 反例特征：把 JD 的职责/要求原样罗列，堆“熟悉/负责/具备”，读起来像招聘启事。",
+    "- 正例特征：先讲自己最匹配的一个点，再给一个具体做法或结果，最后礼貌请求沟通；句子连贯，像真人说话。"
   ].join("\n");
 
   function createError(code, message, extra) {
@@ -145,6 +151,67 @@
     ].filter(Boolean);
 
     return sections.join("\n\n").slice(0, MAX_EXPERIENCE_LENGTH);
+  }
+
+  function buildIdentityHint(structured, now) {
+    const education = structured && Array.isArray(structured.education) ? structured.education : [];
+    if (education.length === 0) return "";
+
+    const reference = now && typeof now.getTime === "function" && !Number.isNaN(now.getTime())
+      ? now
+      : new Date();
+    const currentYear = reference.getFullYear();
+    let latestYear = null;
+    let inProgress = false;
+
+    for (const entry of education) {
+      if (!entry || typeof entry !== "object") continue;
+      const text = `${sanitizeText(entry.period, 120)} ${sanitizeText(entry.title, 200)}`;
+      if (/至今|现在|present|now/i.test(text)) {
+        inProgress = true;
+        continue;
+      }
+      const years = text.match(/(?:19|20)\d{2}/g) || [];
+      for (const value of years) {
+        const year = Number(value);
+        if (latestYear === null || year > latestYear) latestYear = year;
+      }
+    }
+
+    if (latestYear === null && !inProgress) return "";
+
+    const lines = [
+      "【简历身份线索（自动提取，仅供判断；不确定就不要写）】",
+      `当前年份：${currentYear}。`
+    ];
+
+    if (latestYear !== null) {
+      const cohort = latestYear % 100;
+      lines.push(`教育经历最新可见年份约：${latestYear} 年（约 ${cohort} 届）。`);
+      lines.push(`你的届别只能写约 ${cohort} 届，不能用 JD 里的招聘届别。`);
+      if (!inProgress) {
+        if (latestYear === currentYear || latestYear === currentYear + 1) {
+          lines.push(`如 JD 明确接受应届生且能看出专业，可用“我是XX专业XX届应届生”，届别必须写 ${cohort} 届。`);
+        } else if (latestYear < currentYear) {
+          lines.push("最新毕业年份早于今年，通常不属于应届，不要自称应届生；也不要把 JD 里的招聘届别当成自己的届别。");
+        }
+      }
+    }
+
+    if (inProgress) {
+      lines.push("教育经历含“至今/在读”：如能确认在读可按应届/在读表达，届别不明则不要臆断，也不要使用 JD 里的招聘届别。");
+    }
+
+    return lines.join("\n");
+  }
+
+  function jdMentionsFreshGraduates(jd) {
+    const text = sanitizeText(jd, MAX_JD_LENGTH);
+    if (!text) return false;
+    if (/(不招|不考虑|不接受|谢绝|勿投|勿扰).{0,6}应届|应届.{0,6}(勿投|勿扰|不考虑|不招)/.test(text)) {
+      return false;
+    }
+    return /应届|校招|无经验可培养|(?:19|20)\d{2}\s*届|\d{2}\s*届|(?:接受|欢迎|招聘|面向|招收)[^。；;\n]{0,8}毕业生|毕业生[^。；;\n]{0,4}(?:优先|均可|亦可|欢迎)|(?:19|20)\d{2}\s*年[^。；;\n]{0,3}毕业/.test(text);
   }
 
   function extractContent(data) {
@@ -294,29 +361,40 @@
       throw createError(JH.ERROR_CODES.RESUME_MISSING, "简历中未提取到可用经历，请重新上传或完善简历");
     }
 
+    const identityHint = buildIdentityHint(payload.structured);
+    const acceptsFresh = jdMentionsFreshGraduates(jd);
+    const userLines = [
+      `岗位名称：${sanitizeText(payload.jobTitle, 80) || "未提供"}`,
+      "",
+      "岗位描述：",
+      jd,
+      "",
+      "求职者真实经历：",
+      experience
+    ];
+    if (identityHint) userLines.push("", identityHint);
+    userLines.push(
+      "",
+      `本 JD 是否明确接受应届生：${acceptsFresh ? "是" : "否"}`,
+      acceptsFresh
+        ? "若身份线索能看出你的专业与届别，必须写应届身份；届别只能取自身份线索，JD 写别的届别也不改。"
+        : "禁止出现“应届生/应届/XX届/大四/在校”等任何应届身份表述，即使简历显示你是应届生也不写。",
+      "",
+      "请生成打招呼语。严格要求：",
+      "1. 前 15 个字（含“您好，”）必须是岗位最匹配的核心亮点，不得以空泛话开头；",
+      "2. 用自己的话讲清“匹配点 + 一个真实依据 + 沟通请求”，不得照抄或换词复述 JD，不得逐条罗列职责；",
+      "3. 第一人称口语、句子连贯，像真人发消息；结尾用“希望能进一步沟通”或“期待有机会进一步沟通”这类礼貌表达，不得用“想聊聊/看能不能帮上忙”等口语化收尾；",
+      "4. 应届生身份（硬性）：仅当“本 JD 是否明确接受应届生”为“是”时才可写，且必须写；届别只能取自身份线索（你是几届就写几届），绝不能写 JD 里的招聘届别；若为“否”，则一个字都不许提应届、届别、大四、在校；",
+      "5. 实习到岗：仅当实习岗且 JD 明确看重到岗时间/可实习时长、简历也写明时，才把它前置到开头亮点处，未写明则不加；",
+      "6. 简历中没有的届别、到岗时间、实习时长、经历或数据一律不得编造。"
+    );
+
     const messages = [
       { role: "system", content: SYSTEM_PROMPT },
-      {
-        role: "user",
-        content: [
-          `岗位名称：${sanitizeText(payload.jobTitle, 80) || "未提供"}`,
-          "",
-          "岗位描述：",
-          jd,
-          "",
-          "求职者真实经历：",
-          experience,
-          "",
-          "请生成打招呼语。严格要求：",
-          "1. 前 15 个字（含“您好，”）必须是岗位最匹配的核心亮点，不得以“对这个岗位/贵司感兴趣”等空话开头；",
-          "2. 按“岗位匹配优势 + 核心经验/技能 + 求职状态/行动请求”组织；",
-          "3. 仅当简历能明确判断身份时才参考职场人或应届生/实习生写法，判断不出则按上述公式生成，不得硬套模板；",
-          "4. 简历中没有的身份、到岗时间、实习时长、经历或数据一律不得编造。"
-        ].join("\n")
-      }
+      { role: "user", content: userLines.join("\n") }
     ];
 
-    return requestChat(config, messages, { temperature: 0.6, maxTokens: MAX_TOKENS });
+    return requestChat(config, messages, { temperature: 0.7, maxTokens: MAX_TOKENS });
   }
 
   globalThis.JH = globalThis.JH || {};
@@ -326,6 +404,8 @@
     buildEndpoint,
     isConfigured,
     getStatus,
+    buildIdentityHint,
+    jdMentionsFreshGraduates,
     generateGreeting
   };
 })();

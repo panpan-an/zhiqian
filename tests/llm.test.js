@@ -159,7 +159,7 @@ test("生成请求：参数正确，仅发送结构化经历并过滤邮箱、�
 
   const body = JSON.parse(requests[0].options.body);
   assert.equal(body.model, "demo-model");
-  assert.equal(body.temperature, 0.6);
+  assert.equal(body.temperature, 0.7);
   assert.equal(body.max_tokens, 2000);
   assert.equal(body.stream, false);
 
@@ -174,7 +174,7 @@ test("生成请求：参数正确，仅发送结构化经历并过滤邮箱、�
   assert.doesNotMatch(userMessage, /13900139000/);
 });
 
-test("生成提示词：约束前15字亮点、通用公式、条件性身份模板与不编造", async () => {
+test("生成提示词：前沿亮点、自然口语、固定礼貌结尾、应届生硬性补充与不编造", async () => {
   const { dom, requests } = setupLlm(CONFIG);
   dom.window.__nextResponse = () =>
     successResponse("您好，3年前端开发经验，熟悉 React 与 TypeScript。");
@@ -186,13 +186,103 @@ test("生成提示词：约束前15字亮点、通用公式、条件性身份模
   const userMessage = body.messages.find((message) => message.role === "user").content;
 
   assert.match(systemMessage, /前 15 个字/);
-  assert.match(systemMessage, /岗位匹配优势 \+ 核心经验\/技能 \+ 求职状态\/行动请求/);
-  assert.match(systemMessage, /无法从简历明确判断身份/);
+  assert.match(systemMessage, /提炼 1-2 个最关键要求/);
+  assert.match(systemMessage, /不要照抄 JD 原句/);
+  assert.match(systemMessage, /第一人称口语/);
+  assert.match(systemMessage, /希望能进一步沟通/);
+  assert.match(systemMessage, /期待有机会进一步沟通/);
+  assert.match(systemMessage, /不得用“想聊聊\/看能不能帮上忙\/聊聊看”/);
+  assert.match(systemMessage, /硬性要求/);
+  assert.match(systemMessage, /不得因为追求简洁或突出首句亮点而省略/);
+  assert.match(systemMessage, /仅当第①条未触发时/);
+  assert.match(systemMessage, /禁止出现“应届生\/应届\/XX届\/大四\/在校”/);
+  assert.match(systemMessage, /120-160 字/);
+  assert.match(systemMessage, /反例特征/);
+  assert.match(systemMessage, /正例特征/);
+  assert.match(systemMessage, /不要照搬任何固定句子/);
   assert.match(systemMessage, /不得推断或编造/);
-  assert.match(systemMessage, /不得硬套/);
+  assert.match(systemMessage, /JD 写27届也不改/);
+  assert.match(systemMessage, /绝不能用 JD 里的招聘届别/);
+
   assert.match(userMessage, /前 15 个字/);
-  assert.match(userMessage, /不得硬套模板/);
+  assert.match(userMessage, /不得照抄或换词复述 JD/);
+  assert.match(userMessage, /第一人称口语/);
+  assert.match(userMessage, /结尾用“希望能进一步沟通”/);
+  assert.match(userMessage, /本 JD 是否明确接受应届生：否/);
+  assert.match(userMessage, /即使简历显示你是应届生也不写/);
+  assert.match(userMessage, /应届生身份（硬性）/);
+  assert.match(userMessage, /且必须写/);
+  assert.match(userMessage, /绝不能写 JD 里的招聘届别/);
+  assert.match(userMessage, /实习到岗/);
+  assert.match(userMessage, /简历身份线索/);
   assert.match(userMessage, /一律不得编造/);
+});
+
+test("身份线索：按毕业年份给出届别与应届判断", () => {
+  const { dom } = setupLlm(CONFIG);
+  const buildIdentityHint = dom.window.JH.llm.buildIdentityHint;
+  const now = new Date("2026-03-01T00:00:00Z");
+
+  const fresh = buildIdentityHint(
+    { education: [{ period: "2022-2026", title: "示例大学 计算机科学与技术" }] },
+    now
+  );
+  assert.match(fresh, /简历身份线索/);
+  assert.match(fresh, /当前年份：2026/);
+  assert.match(fresh, /2026 年（约 26 届）/);
+  assert.match(fresh, /可用“我是XX专业XX届应届生”/);
+  assert.match(fresh, /届别必须写 26 届/);
+  assert.match(fresh, /不能用 JD 里的招聘届别/);
+
+  const graduated = buildIdentityHint(
+    { education: [{ period: "2018-2022", title: "示例大学 计算机" }] },
+    now
+  );
+  assert.match(graduated, /不要自称应届生/);
+
+  const inProgress = buildIdentityHint(
+    { education: [{ period: "2022-至今", title: "示例大学 计算机" }] },
+    now
+  );
+  assert.match(inProgress, /在读/);
+
+  const none = buildIdentityHint({ education: [] }, now);
+  assert.equal(none, "");
+});
+
+test("应届识别：仅 JD 明确提及应届或届别时视为接受", () => {
+  const { dom } = setupLlm(CONFIG);
+  const detect = dom.window.JH.llm.jdMentionsFreshGraduates;
+
+  assert.equal(detect("要求 3 年以上前端经验，熟悉 React"), false);
+  assert.equal(detect("欢迎应届毕业生加入"), true);
+  assert.equal(detect("面向2027届毕业生"), true);
+  assert.equal(detect("不接受应届生"), false);
+});
+
+test("生成请求：JD 招27届时不改求职者自身26届", async () => {
+  const { dom, requests } = setupLlm(CONFIG);
+  dom.window.__nextResponse = () => successResponse("您好，3年前端开发经验。");
+
+  await dom.window.JH.llm.generateGreeting(
+    greetingPayload({
+      jd: "面向2027届毕业生，要求熟悉 React 与 TypeScript。",
+      structured: {
+        education: [{ period: "2022-2026", title: "示例大学 计算机科学与技术" }],
+        work: [],
+        projects: [],
+        skills: ["JavaScript", "React"]
+      }
+    })
+  );
+
+  const body = JSON.parse(requests[0].options.body);
+  const userMessage = body.messages.find((message) => message.role === "user").content;
+  assert.match(userMessage, /本 JD 是否明确接受应届生：是/);
+  assert.match(userMessage, /约 26 届/);
+  assert.match(userMessage, /不能用 JD 里的招聘届别/);
+  assert.doesNotMatch(userMessage, /你的届别只能写约 27 届/);
+  assert.match(userMessage, /JD 写别的届别也不改/);
 });
 
 test("生成提示词：简历其他信息会作为补充经历传入", async () => {
