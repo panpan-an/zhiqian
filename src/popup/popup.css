@@ -1,13 +1,20 @@
 :root {
-  --jh-primary: #2563eb;
-  --jh-primary-hover: #1d4ed8;
-  --jh-border: #e5e7eb;
-  --jh-bg: #f8fafc;
-  --jh-card-bg: #ffffff;
-  --jh-text: #111827;
-  --jh-text-secondary: #6b7280;
-  --jh-error: #b91c1c;
-  --jh-success: #047857;
+  /* 品牌色板 */
+  --jh-green: #244b3b; /* 深墨绿：主按钮、标题 */
+  --jh-green-hover: #1d3e31;
+  --jh-green-active: #163228;
+  --jh-orange: #f16b4f; /* 柿子橙：强调、焦点 */
+  --jh-lime: #d9ef78; /* 淡荧光绿：点缀 */
+  --jh-lime-soft: #eef6cf; /* 荧光绿浅底：标签、chip */
+  --jh-bg: #f6f3ea; /* 奶油白：页面背景 */
+  --jh-card-bg: #ffffff; /* 卡片背景 */
+  --jh-border: #e6e0cf; /* 暖色描边 */
+  --jh-text: #26332b;
+  --jh-text-secondary: #6f6a5c;
+  --jh-text-faint: #9a9484;
+  --jh-error: #b23a24;
+  --jh-success: #244b3b;
+  --jh-radius: 10px;
 }
 
 * {
@@ -29,33 +36,50 @@ body.jh-embedded {
   overflow-x: hidden;
 }
 
+/* ---------- 顶部品牌区 ---------- */
+
 .jh-header {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 16px;
-  background: var(--jh-card-bg);
+  background: transparent;
   border-bottom: 1px solid var(--jh-border);
 }
 
 .jh-logo {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  background: var(--jh-primary);
-  color: #ffffff;
-  font-size: 14px;
+  border-radius: var(--jh-radius);
+  background: var(--jh-green);
+  color: var(--jh-bg);
+  font-size: 17px;
   font-weight: 700;
   flex-shrink: 0;
+}
+
+/* 呼应插件图标的柿子橙点缀 */
+.jh-logo::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--jh-orange);
 }
 
 .jh-brand h1 {
   margin: 0;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--jh-green);
+  letter-spacing: 0.5px;
 }
 
 .jh-brand p {
@@ -70,7 +94,7 @@ body.jh-embedded {
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--jh-radius);
   background: transparent;
   color: var(--jh-text-secondary);
   font-size: 20px;
@@ -79,14 +103,20 @@ body.jh-embedded {
 }
 
 .jh-close:hover {
-  background: var(--jh-bg);
+  background: rgba(38, 51, 43, 0.06);
   color: var(--jh-text);
 }
 
+.jh-close:active {
+  background: rgba(38, 51, 43, 0.1);
+}
+
 .jh-close:focus-visible {
-  outline: 2px solid var(--jh-primary);
+  outline: 2px solid var(--jh-orange);
   outline-offset: 1px;
 }
+
+/* ---------- 主体布局 ---------- */
 
 .jh-main {
   display: flex;
@@ -99,7 +129,8 @@ body.jh-embedded {
   padding: 14px;
   background: var(--jh-card-bg);
   border: 1px solid var(--jh-border);
-  border-radius: 10px;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(38, 51, 43, 0.04);
 }
 
 .jh-card-head {
@@ -113,15 +144,17 @@ body.jh-embedded {
 .jh-card-head h2 {
   margin: 0;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--jh-green);
 }
 
 .jh-tag {
-  padding: 1px 8px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: #eff6ff;
-  color: var(--jh-primary);
+  background: var(--jh-lime);
+  color: var(--jh-green);
   font-size: 11px;
+  font-weight: 600;
 }
 
 .jh-desc {
@@ -155,66 +188,90 @@ body.jh-embedded {
 .jh-resume-chip {
   padding: 2px 8px;
   border-radius: 999px;
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--jh-lime-soft);
+  color: var(--jh-green);
   font-size: 11px;
+  font-weight: 500;
   line-height: 1.5;
 }
 
 .jh-hint {
   margin: -2px 0 12px;
-  color: #94a3b8;
+  color: var(--jh-text-faint);
   font-size: 11px;
   line-height: 1.5;
 }
+
+/* ---------- 按钮：统一高度 / 圆角 / 字体 / 交互状态 ---------- */
 
 .jh-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 14px;
+  min-height: 34px;
+  padding: 0 16px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--jh-radius);
   font-family: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .jh-btn:focus-visible {
-  outline: 2px solid var(--jh-primary);
+  outline: 2px solid var(--jh-orange);
   outline-offset: 2px;
 }
 
+.jh-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
 .jh-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
+/* 主按钮：深墨绿（替代原蓝色） */
 .jh-btn-primary {
-  background: var(--jh-primary);
-  color: #ffffff;
+  background: var(--jh-green);
+  color: var(--jh-bg);
 }
 
 .jh-btn-primary:hover:not(:disabled) {
-  background: var(--jh-primary-hover);
+  background: var(--jh-green-hover);
 }
 
+.jh-btn-primary:active:not(:disabled) {
+  background: var(--jh-green-active);
+}
+
+/* 次要按钮：白底暖描边 */
 .jh-btn-secondary {
-  background: #ffffff;
+  background: var(--jh-card-bg);
   border-color: var(--jh-border);
-  color: var(--jh-text);
+  color: var(--jh-green);
 }
 
 .jh-btn-secondary:hover:not(:disabled) {
-  border-color: var(--jh-primary);
-  color: var(--jh-primary);
+  border-color: var(--jh-green);
+  background: #fbfaf3;
 }
 
+.jh-btn-secondary:active:not(:disabled) {
+  background: #f1eee0;
+}
+
+/* 幽灵按钮：紧凑小按钮，圆角与字体与主按钮一致 */
 .jh-btn-ghost {
-  padding: 4px 10px;
+  min-height: 28px;
+  padding: 0 12px;
   background: transparent;
   border-color: var(--jh-border);
   color: var(--jh-text-secondary);
@@ -222,8 +279,12 @@ body.jh-embedded {
 }
 
 .jh-btn-ghost:hover:not(:disabled) {
-  border-color: var(--jh-primary);
-  color: var(--jh-primary);
+  border-color: var(--jh-green);
+  color: var(--jh-green);
+}
+
+.jh-btn-ghost:active:not(:disabled) {
+  background: rgba(38, 51, 43, 0.06);
 }
 
 .jh-btn-block {
@@ -231,9 +292,11 @@ body.jh-embedded {
   margin-bottom: 12px;
 }
 
+/* ---------- 生成结果 ---------- */
+
 .jh-result {
   border: 1px solid var(--jh-border);
-  border-radius: 8px;
+  border-radius: var(--jh-radius);
   background: var(--jh-bg);
   overflow: hidden;
 }
@@ -260,6 +323,15 @@ body.jh-embedded {
   word-break: break-word;
 }
 
+.jh-result-text::-webkit-scrollbar {
+  width: 6px;
+}
+
+.jh-result-text::-webkit-scrollbar-thumb {
+  background: #ddd6c2;
+  border-radius: 3px;
+}
+
 .jh-result-text[contenteditable="plaintext-only"],
 .jh-result-text[contenteditable="true"] {
   background: var(--jh-card-bg);
@@ -268,18 +340,20 @@ body.jh-embedded {
 
 .jh-result-text[contenteditable="plaintext-only"]:focus,
 .jh-result-text[contenteditable="true"]:focus {
-  outline: 2px solid var(--jh-primary);
+  outline: 2px solid var(--jh-orange);
   outline-offset: -2px;
 }
 
 .jh-edit-tip {
-  color: #94a3b8;
+  color: var(--jh-text-faint);
   font-weight: 400;
 }
 
 .jh-result-text.is-placeholder {
-  color: var(--jh-text-secondary);
+  color: var(--jh-text-faint);
 }
+
+/* ---------- 状态文案 ---------- */
 
 .jh-status {
   min-height: 18px;
@@ -296,9 +370,11 @@ body.jh-embedded {
   color: var(--jh-success);
 }
 
+/* ---------- 底部说明 ---------- */
+
 .jh-footer {
   padding: 10px 16px 14px;
   font-size: 11px;
-  color: var(--jh-text-secondary);
+  color: var(--jh-text-faint);
   text-align: center;
 }

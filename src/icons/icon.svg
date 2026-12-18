@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect width="128" height="128" rx="28" fill="#244B3B"/>
+  <text x="62" y="68" text-anchor="middle" dominant-baseline="central"
+        font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif"
+        font-weight="700" font-size="76" fill="#F6F3EA">职</text>
+  <circle cx="103" cy="25" r="9" fill="#F16B4F"/>
+</svg>
