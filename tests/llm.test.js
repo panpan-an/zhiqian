@@ -218,6 +218,48 @@ test("生成提示词：前沿亮点、自然口语、固定礼貌结尾、应�
   assert.match(userMessage, /一律不得编造/);
 });
 
+test("生成提示词：无相关经验时要求写可迁移经验，禁止把不相关经历包装成岗位经验", async () => {
+  const { dom, requests } = setupLlm(CONFIG);
+  dom.window.__nextResponse = () =>
+    successResponse("您好，5年客户对接与需求梳理经验，擅长跨团队推进，希望转向运营岗位。");
+
+  await dom.window.JH.llm.generateGreeting(
+    greetingPayload({
+      jd: "招聘运营专员，要求具备用户沟通与数据分析能力。",
+      structured: {
+        education: [],
+        work: [
+          {
+            period: "2020-2025",
+            title: "示例公司 客服专员",
+            details: "负责客户对接与需求梳理。"
+          }
+        ],
+        projects: [],
+        skills: ["Excel"]
+      }
+    })
+  );
+
+  const body = JSON.parse(requests[0].options.body);
+  const systemMessage = body.messages.find((message) => message.role === "system").content;
+  const userMessage = body.messages.find((message) => message.role === "user").content;
+
+  assert.match(systemMessage, /没有就直接写最可迁移的真实经验或能力/);
+  assert.match(systemMessage, /严禁把不相关的经历写成目标岗位或相关领域经验/);
+  assert.match(systemMessage, /不得把销售、客服等不相关经历改写成目标岗位或相关领域经验/);
+  assert.match(systemMessage, /转行\/跨岗（无直接相关经验）/);
+  assert.match(systemMessage, /不得为了贴“前 15 字亮点”编造或借用岗位经验/);
+  assert.match(systemMessage, /不得虚构、不得移花接木/);
+  assert.match(systemMessage, /绝不可把其他岗位经历写成目标岗位经验/);
+  assert.match(systemMessage, /写完自检：开头 15 字里提到的经验、年限、岗位是否都能在简历里找到原文依据/);
+
+  assert.match(userMessage, /没有直接相关经验时写最可迁移的真实经验或能力/);
+  assert.match(userMessage, /不得把不相关岗位写成目标岗位经验/);
+  assert.match(userMessage, /转行\/跨岗处理/);
+  assert.match(userMessage, /严禁写成“有 X 年 XX（目标岗位）经验”或任何简历里没有的经验表述/);
+});
+
 test("身份线索：按毕业年份给出届别与应届判断", () => {
   const { dom } = setupLlm(CONFIG);
   const buildIdentityHint = dom.window.JH.llm.buildIdentityHint;
