@@ -193,10 +193,15 @@ test("生成提示词：前沿亮点、自然口语、固定礼貌结尾、应�
   assert.match(systemMessage, /期待有机会进一步沟通/);
   assert.match(systemMessage, /不得用“想聊聊\/看能不能帮上忙\/聊聊看”/);
   assert.match(systemMessage, /硬性要求/);
-  assert.match(systemMessage, /不得因为追求简洁或突出首句亮点而省略/);
+  assert.match(systemMessage, /且全文只出现一次/);
+  assert.match(systemMessage, /届别已出现即视为已表达应届身份/);
+  assert.match(systemMessage, /不必再写“应届生”字样/);
+  assert.match(systemMessage, /信息只出现一次（硬性去重）/);
+  assert.match(systemMessage, /文艺学＝文艺学专业/);
   assert.match(systemMessage, /仅当第①条未触发时/);
   assert.match(systemMessage, /禁止出现“应届生\/应届\/XX届\/大四\/在校”/);
-  assert.match(systemMessage, /120-160 字/);
+  assert.match(systemMessage, /100-160 字/);
+  assert.match(systemMessage, /重复的删掉后出现的那次/);
   assert.match(systemMessage, /反例特征/);
   assert.match(systemMessage, /正例特征/);
   assert.match(systemMessage, /不要照搬任何固定句子/);
@@ -212,6 +217,11 @@ test("生成提示词：前沿亮点、自然口语、固定礼貌结尾、应�
   assert.match(userMessage, /即使简历显示你是应届生也不写/);
   assert.match(userMessage, /应届生身份（硬性）/);
   assert.match(userMessage, /且必须写/);
+  assert.match(userMessage, /且必须写、全文只出现一次/);
+  assert.match(userMessage, /届别已出现即视为已表达应届身份/);
+  assert.match(userMessage, /去重（硬性）/);
+  assert.match(userMessage, /只补充未出现的信息/);
+  assert.match(userMessage, /100-160 字/);
   assert.match(userMessage, /绝不能写 JD 里的招聘届别/);
   assert.match(userMessage, /实习到岗/);
   assert.match(userMessage, /简历身份线索/);
@@ -272,9 +282,11 @@ test("身份线索：按毕业年份给出届别与应届判断", () => {
   assert.match(fresh, /简历身份线索/);
   assert.match(fresh, /当前年份：2026/);
   assert.match(fresh, /2026 年（约 26 届）/);
-  assert.match(fresh, /可用“我是XX专业XX届应届生”/);
+  assert.match(fresh, /身份优先并入开头亮点/);
+  assert.match(fresh, /身份元素（专业\/学历\/届别\/应届身份）全文各只写一次/);
   assert.match(fresh, /届别必须写 26 届/);
   assert.match(fresh, /不能用 JD 里的招聘届别/);
+  assert.match(fresh, /身份元素（专业\/学历\/届别\/应届身份）全文各只写一次/);
 
   const graduated = buildIdentityHint(
     { education: [{ period: "2018-2022", title: "示例大学 计算机" }] },
@@ -290,6 +302,67 @@ test("身份线索：按毕业年份给出届别与应届判断", () => {
 
   const none = buildIdentityHint({ education: [] }, now);
   assert.equal(none, "");
+});
+
+test("生成结果去重：亮点写过的身份信息不再重复", async () => {
+  const { dom } = setupLlm(CONFIG);
+  const dedupe = dom.window.JH.llm.dedupeIdentity;
+
+  const greeting = dedupe(
+    "您好，文艺学硕士，文字功底扎实。我是文艺学专业26届应届生，做过办公室助理的数据整理与流程跟进，希望能进一步沟通。"
+  );
+  assert.doesNotMatch(greeting, /文艺学专业/);
+  assert.equal((greeting.match(/文艺学/g) || []).length, 1);
+  assert.equal((greeting.match(/26届/g) || []).length, 1);
+  assert.match(greeting, /26届应届生/);
+  assert.match(greeting, /办公室助理/);
+
+  const merged = dedupe(
+    "您好，26届文艺学硕士，文字功底扎实。我是文艺学专业26届应届生，做过办公室助理的数据整理与流程跟进，希望能进一步沟通。"
+  );
+  assert.doesNotMatch(merged, /我是/);
+  assert.equal((merged.match(/文艺学/g) || []).length, 1);
+  assert.equal((merged.match(/26届/g) || []).length, 1);
+  assert.match(merged, /办公室助理/);
+
+  const degree = dedupe(
+    "您好，硕士学历，3年运营经验。我是硕士研究生，做过公众号运营，希望能进一步沟通。"
+  );
+  assert.equal((degree.match(/硕士/g) || []).length, 1);
+  assert.doesNotMatch(degree, /我是/);
+
+  const untouched = "您好，3年前端开发经验，熟悉 React 与 TypeScript，希望能进一步沟通。";
+  assert.equal(dedupe(untouched), untouched);
+});
+
+test("生成结果：返回前自动去除重复身份信息", async () => {
+  const { dom } = setupLlm(CONFIG);
+  dom.window.__nextResponse = () =>
+    successResponse(
+      "您好，文艺学硕士，文字功底扎实。我是文艺学专业26届应届生，做过办公室助理的数据整理与流程跟进，希望能进一步沟通。"
+    );
+
+  const greeting = await dom.window.JH.llm.generateGreeting(
+    greetingPayload({
+      jd: "招聘行政助理，欢迎应届毕业生。",
+      structured: {
+        education: [{ period: "2022-2026", title: "示例大学 文艺学 硕士", details: "" }],
+        work: [
+          {
+            period: "2025-2026",
+            title: "示例公司 办公室助理",
+            details: "负责数据整理与流程跟进。"
+          }
+        ],
+        projects: [],
+        skills: ["文字写作"]
+      }
+    })
+  );
+
+  assert.equal((greeting.match(/文艺学/g) || []).length, 1);
+  assert.equal((greeting.match(/26届/g) || []).length, 1);
+  assert.match(greeting, /办公室助理/);
 });
 
 test("应届识别：仅 JD 明确提及应届或届别时视为接受", () => {
