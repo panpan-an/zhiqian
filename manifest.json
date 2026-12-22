@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "职前",
-  "version": "1.0",
+  "version": "1.0.0",
   "description": "求职助手：企业查询与 HR 打招呼语生成",
   "permissions": [
     "activeTab",
