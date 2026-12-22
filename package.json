@@ -3,14 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "description": "职前 Chrome 扩展：企业查询与 HR 打招呼语生成",
-  "license": "MIT",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "test": "node --test --test-reporter=spec",
-    "build:config": "node scripts/build-local-config.js",
-    "pack": "node scripts/pack-release.js"
+    "build:config": "node scripts/build-local-config.js"
   },
   "devDependencies": {
     "jsdom": "^31.0.1"

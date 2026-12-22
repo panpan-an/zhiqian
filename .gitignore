@@ -5,9 +5,6 @@
 src/config/local.generated.js
 *.local.js
 
-# 发布产物
-dist/
-
 # 依赖与系统文件
 node_modules/
 .DS_Store
